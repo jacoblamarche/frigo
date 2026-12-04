@@ -1,4 +1,6 @@
 fastapi>=0.165,<0.166
+# 1.46 rend les arguments de get_logger() nommés : la télémétrie de fastapi 0.165 plante.
+opentelemetry-api>=1.44,<1.46
 uvicorn[standard]>=0.54,<0.55
 jinja2>=3.1,<4
 python-multipart>=0.0.34,<0.1

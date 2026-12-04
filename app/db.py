@@ -132,6 +132,16 @@ MIGRATIONS = [
         PRIMARY KEY (purchase_id, tag_id)
     );
     """,
+    # Le titre est la première ligne de `body`, comme dans l'app Notes.
+    """
+    CREATE TABLE notes (
+        id INTEGER PRIMARY KEY,
+        body TEXT NOT NULL,
+        added_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    );
+    """,
 ]
 
 

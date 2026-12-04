@@ -1,10 +1,10 @@
 import re
 from contextlib import closing
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
-from app import groceries, purchases, recipes, tasks
+from app import groceries, notes, purchases, recipes, tasks
 from app.db import connect
 from app.main import create_app
 from app.settings import Settings
@@ -297,13 +297,14 @@ def test_a_new_task_defaults_to_me_and_the_current_column(client):
 
 
 def test_adding_a_task_goes_to_its_column(client, settings):
+    due = tasks.today() + timedelta(days=10)
     response = new_task(
         client,
         "appeler le plombier",
         priorite="2",
         personne="Catherine",
         etat="en-cours",
-        echeance="2026-12-05",
+        echeance=due.isoformat(),
         note="Fuite sous l'évier",
         pour="moi",
     )
@@ -313,13 +314,13 @@ def test_adding_a_task_goes_to_its_column(client, settings):
     assert "Appeler le plombier" in page
     assert '<span class="pill p-haute">Haute</span>' in page
     assert 'class="who who-1" title="Catherine">C<' in page
-    assert "sam. 5 déc." in page
+    assert tasks.day_label(due) in page
     assert "Fuite" not in page
     assert "Fait →" in page
 
     sheet = client.get(f"/taches/{task_ids(settings)['Appeler le plombier']}").text
     assert "Fuite sous l&#39;évier</textarea>" in sheet
-    assert 'value="2026-12-05"' in sheet
+    assert f'value="{due.isoformat()}"' in sheet
     assert "Ajoutée par Jacob" in sheet
 
 
@@ -554,3 +555,97 @@ def test_the_purchase_fragment_answers_304_until_something_changes(client):
     new_purchase(client, "Divan")
     changed = client.get("/achats/liste", headers={"If-None-Match": etag})
     assert changed.status_code == 200 and "Divan" in changed.text
+
+
+def note_ids(settings):
+    with closing(connect(settings.data_dir / "frigo.sqlite3")) as con:
+        return {n.title: n.id for n in notes.list_notes(con)}
+
+
+def new_note(client, texte):
+    return client.post("/notes/ajouter", data={"texte": texte}, follow_redirects=False)
+
+
+def test_notes_tab_starts_empty(client):
+    page = client.get("/notes").text
+    assert 'href="/notes" class="on"' in page
+    assert "Aucune note pour l'instant." in page
+    assert 'href="/notes/nouvelle"' in page
+    assert "autofocus" in client.get("/notes/nouvelle").text
+
+
+def test_adding_a_note_lists_its_title_and_first_line(client, settings):
+    response = new_note(client, "Chambre principale\r\n\r\n12 pi 4 po × 14 pi 2 po\r\nPlinthes")
+    assert response.headers["location"] == "/notes"
+
+    page = client.get("/notes").text
+    assert '<div class="name">Chambre principale</div>' in page
+    assert '<span class="preview">12 pi 4 po × 14 pi 2 po</span>' in page
+    assert "Plinthes" not in page
+    assert re.search(r'<span class="when">\d{1,2} h \d\d</span>', page)
+    assert 'class="by"' not in page
+
+    sheet = client.get(f"/notes/{note_ids(settings)['Chambre principale']}").text
+    assert ">Chambre principale\n\n12 pi 4 po × 14 pi 2 po\nPlinthes</textarea>" in sheet
+    assert "Créée par Jacob · modifiée à " in sheet
+    assert 'data-confirm="Supprimer la note « Chambre principale » ?"' in sheet
+    assert "autofocus" not in sheet
+
+
+def test_links_in_a_note_are_clickable(client, settings):
+    new_note(client, "Peinture\nCouleur : https://www.benjaminmoore.com/fr-ca/oc-17.")
+    sheet = client.get(f"/notes/{note_ids(settings)['Peinture']}").text
+    assert '<a href="https://www.benjaminmoore.com/fr-ca/oc-17" target="_blank"' in sheet
+    assert ">benjaminmoore.com/fr-ca/oc-17</a>" in sheet
+
+
+def test_an_empty_note_keeps_the_sheet(client):
+    response = new_note(client, "  \r\n ")
+    assert response.status_code == 422
+    assert "Une note ne peut pas être vide." in response.text
+    assert 'action="/notes/ajouter"' in response.text
+
+
+def test_editing_a_note(client, settings):
+    new_note(client, "Chambre")
+    note_id = note_ids(settings)["Chambre"]
+    response = client.post(
+        f"/notes/{note_id}/modifier",
+        data={"texte": "Chambre principale\n12 pi"},
+        follow_redirects=False,
+    )
+    assert response.headers["location"] == "/notes"
+    assert note_ids(settings) == {"Chambre principale": note_id}
+
+    response = client.post(f"/notes/{note_id}/modifier", data={"texte": "x" * 20_001})
+    assert response.status_code == 422
+    assert "20\xa0000 caractères" in response.text
+    assert f'action="/notes/{note_id}/modifier"' in response.text
+
+
+def test_a_note_deleted_while_editing_keeps_the_typed_text(client, settings):
+    new_note(client, "Chambre")
+    note_id = note_ids(settings)["Chambre"]
+    client.post(f"/notes/{note_id}/supprimer")
+    response = client.post(f"/notes/{note_id}/modifier", data={"texte": "Chambre\n12 pi"})
+    assert response.status_code == 409
+    assert "supprimée entre-temps" in response.text
+    assert ">Chambre\n12 pi</textarea>" in response.text
+    assert 'action="/notes/ajouter"' in response.text
+
+
+def test_deleting_a_note(client, settings):
+    new_note(client, "Chambre")
+    note_id = note_ids(settings)["Chambre"]
+    response = client.post(f"/notes/{note_id}/supprimer", follow_redirects=False)
+    assert response.headers["location"] == "/notes"
+    assert "Aucune note pour l'instant." in client.get("/notes").text
+    assert client.get(f"/notes/{note_id}", follow_redirects=False).status_code == 303
+
+
+def test_the_note_fragment_answers_304_until_something_changes(client):
+    etag = client.get("/notes/liste").headers["etag"]
+    assert client.get("/notes/liste", headers={"If-None-Match": etag}).status_code == 304
+    new_note(client, "Chambre")
+    changed = client.get("/notes/liste", headers={"If-None-Match": etag})
+    assert changed.status_code == 200 and "Chambre" in changed.text

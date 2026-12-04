@@ -1,0 +1,19 @@
+{% if notes %}
+<div class="list notes">
+  {% for n in notes %}
+  <a class="item" href="/notes/{{ n.id }}">
+    <div class="what">
+      <div class="name">{{ n.title }}</div>
+      <div class="meta">
+        <span class="when">{{ n.updated_label }}</span>
+        {% if n.added_by == mcp_author %}<span class="by" title="Ajoutée par {{ mcp_author }}">{{ mcp_author }}</span>{% endif %}
+        <span class="preview">{{ n.preview }}</span>
+      </div>
+    </div>
+    <span class="go" aria-hidden="true">›</span>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<p class="empty">Aucune note pour l'instant. Écrivez-en une ici, ou dictez-la à {{ mcp_author }}.</p>
+{% endif %}

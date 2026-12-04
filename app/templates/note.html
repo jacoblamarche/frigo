@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ note.title if note else 'Nouvelle note' }} · frigo{% endblock %}
+{% block heading %}{{ 'Note' if note else 'Nouvelle note' }}{% endblock %}
+{% block content %}
+<section class="screen">
+  <p class="hint"><a href="/notes">← Notes</a></p>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form class="sheet rise" method="post" action="{{ '/notes/%d/modifier' % note.id if note else '/notes/ajouter' }}">
+    <textarea class="note-text" name="texte" rows="14" aria-label="Texte de la note" placeholder="La première ligne sert de titre" {{ 'autofocus' if not note }}>{{ draft }}</textarea>
+    {% if links %}
+    <div class="links">
+      {% for url, label in links %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ label }}</a>{% endfor %}
+    </div>
+    {% endif %}
+    {% if note %}<p class="hint">Créée par {{ note.added_by }} · modifiée {{ 'à ' if note.updated_today }}{{ note.updated_label }}</p>{% endif %}
+    <button class="btn">Enregistrer</button>
+  </form>
+  {% if note %}
+  <form method="post" action="/notes/{{ note.id }}/supprimer" data-confirm="Supprimer la note « {{ note.title }} » ?">
+    <button class="btn ghost delete">Supprimer la note</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

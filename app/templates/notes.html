@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Notes · frigo{% endblock %}
+{% block heading %}Notes{% endblock %}
+{% block content %}
+<section class="screen">
+  <a class="btn add-card first" href="/notes/nouvelle">+ Nouvelle note</a>
+  <div id="liste" data-src="/notes/liste" data-etag='{{ etag }}'>
+    {% include "_notes_liste.html" %}
+  </div>
+</section>
+{% endblock %}
