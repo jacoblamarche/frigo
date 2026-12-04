@@ -7,14 +7,14 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
-from app import groceries, purchases, recipes, tasks
+from app import groceries, notes, purchases, recipes, tasks
 from app.db import connect
 
 AUTHOR = "Claude"
 
 INSTRUCTIONS = """\
-frigo tient la liste d'épicerie, les tâches et les gros achats de la maison de Jacob et
-Catherine.
+frigo tient la liste d'épicerie, les tâches, les gros achats et les notes de la maison de
+Jacob et Catherine.
 
 Épicerie :
 - Pour une recette, ajouter tous les ingrédients en un seul appel à add_groceries, avec le nom
@@ -60,6 +60,18 @@ Gros achats (Idée, À l'étude, Prêt à acheter, Acheté) :
 - Modèles comparés, liens et notes vont dans `details`. update_purchase remplace tout le
   texte : pour ajouter une note, repartir des détails renvoyés par list_purchases.
 - Les identifiants à passer aux autres outils viennent de list_purchases.
+
+Notes (texte libre, comme l'app Notes de l'iPhone) :
+- La première ligne est le titre. Une nouvelle note commence par un titre court
+  (« Chambre principale »), puis le contenu sur les lignes suivantes.
+- Avant d'ajouter, consulter list_notes : si une note porte déjà sur le sujet, la compléter
+  plutôt que d'en créer une deuxième.
+- Pour ajouter une information, update_note avec `append` : le reste de la note ne bouge pas.
+  `text` remplace tout le texte : seulement pour corriger ou réorganiser, en repartant du texte
+  renvoyé par list_notes.
+- Noter ce qui est dicté tel quel, mesures comprises (« 12 pi 4 po »), sans convertir ni
+  inventer.
+- Les identifiants à passer aux autres outils viennent de list_notes.
 """
 
 Status = Literal["todo", "doing", "done"]
@@ -178,6 +190,24 @@ class NewPurchase(BaseModel):
     paid: int | None = Field(None, description="Prix payé en dollars, une fois acheté")
     tags: list[str] = Field(
         default_factory=list, description="La pièce ou le projet, ex. « music room »"
+    )
+
+
+class NoteOut(BaseModel):
+    id: int
+    title: str = Field(description="La première ligne du texte")
+    text: str
+    added_by: str
+    updated_on: str = Field(description="Dernière modification, AAAA-MM-JJ HH:MM, heure de l'Est")
+
+
+def _note_out(note: notes.Note) -> NoteOut:
+    return NoteOut(
+        id=note.id,
+        title=note.title,
+        text=note.body,
+        added_by=note.added_by,
+        updated_on=note.updated.strftime("%Y-%m-%d %H:%M"),
     )
 
 
@@ -515,6 +545,42 @@ def build_mcp(db_path: Path, people: list[str]) -> MCPServer:
         """Supprime des gros achats, achetés ou non."""
         with db() as con:
             done = [i for i in ids if purchases.remove(con, i)]
+        return IdsResult(done=done, skipped=[i for i in ids if i not in done])
+
+    @mcp.tool()
+    def list_notes() -> list[NoteOut]:
+        """Liste les notes avec leur texte complet, la dernière modifiée d'abord."""
+        with db() as con:
+            return [_note_out(n) for n in notes.list_notes(con)]
+
+    @mcp.tool()
+    def add_note(text: str) -> NoteOut:
+        """Crée une note : le titre sur la première ligne de `text`, puis le contenu."""
+        with db() as con:
+            try:
+                return _note_out(notes.add(con, text, AUTHOR))
+            except ValueError as error:
+                raise ToolError(str(error)) from error
+
+    @mcp.tool()
+    def update_note(id: int, append: str | None = None, text: str | None = None) -> NoteOut:
+        """Modifie une note : `append` ajoute des lignes à la fin, `text` remplace tout le texte.
+        Donner l'un ou l'autre, pas les deux."""
+        if (append is None) == (text is None):
+            raise ToolError("Donner `append` ou `text`, l'un des deux seulement.")
+        with db() as con:
+            try:
+                if append is not None:
+                    return _note_out(notes.append(con, id, append))
+                return _note_out(notes.update(con, id, text))
+            except (LookupError, ValueError) as error:
+                raise ToolError(str(error)) from error
+
+    @mcp.tool()
+    def remove_notes(ids: list[int]) -> IdsResult:
+        """Supprime des notes."""
+        with db() as con:
+            done = [i for i in ids if notes.remove(con, i)]
         return IdsResult(done=done, skipped=[i for i in ids if i not in done])
 
     return mcp

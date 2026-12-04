@@ -35,6 +35,12 @@ STATUSES = (
 TOTALS = (("ready", "Prêt à acheter"), ("researching", "À l'étude"), ("idea", "Idées"))
 
 
+def find_links(text: str) -> list[tuple[str, str]]:
+    """Les liens d'un texte, avec un libellé sans « https:// » ni « www. »."""
+    found = (link.rstrip(".,;:!?)»") for link in LINK_RE.findall(text))
+    return [(link, link.split("://", 1)[1].removeprefix("www.")) for link in dict.fromkeys(found)]
+
+
 def dollars(amount: int) -> str:
     """« 1 200 $ », avec des espaces insécables."""
     return f"{amount:,}".replace(",", " ") + " $"
@@ -54,11 +60,7 @@ class Fields:
 
     @property
     def links(self) -> list[tuple[str, str]]:
-        """Les liens des détails, avec un libellé sans « https:// » ni « www. »."""
-        found = (link.rstrip(".,;:!?)»") for link in LINK_RE.findall(self.details))
-        return [
-            (link, link.split("://", 1)[1].removeprefix("www.")) for link in dict.fromkeys(found)
-        ]
+        return find_links(self.details)
 
 
 @dataclass(kw_only=True)

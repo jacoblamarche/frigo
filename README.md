@@ -1,8 +1,8 @@
 # frigo
 
-La porte du frigo, version web : la liste d'épicerie, les tâches de la maison et les gros
-achats à planifier, pour deux personnes. Claude peut y ajouter des choses par un serveur MCP
-intégré.
+La porte du frigo, version web : la liste d'épicerie, les tâches de la maison, les gros
+achats à planifier et des notes, pour deux personnes. Claude peut y ajouter des choses par un
+serveur MCP intégré.
 
 ## Épicerie
 
@@ -52,6 +52,16 @@ intégré.
   budget ».
 - Les liens des détails sont cliquables dans la fiche.
 
+## Notes
+
+- Des notes rapides en texte libre, comme l'app Notes de l'iPhone : les dimensions d'une pièce,
+  un code de peinture. La première ligne sert de titre.
+- La liste montre le titre, la ligne suivante et l'heure de la dernière modification (ou le
+  jour, si ce n'est pas aujourd'hui), la plus récente en premier.
+- Toucher une note ouvre sa fiche. Les liens du texte y sont cliquables.
+- On peut dicter une note à Claude, ou lui demander d'en compléter une. Si l'autre personne
+  supprime une note qu'on est en train de modifier, « Enregistrer » la recrée.
+
 ## Serveur MCP
 
 Sur `/mcp` (HTTP streamable, sans état), protégé par le jeton `FRIGO_MCP_TOKEN`. Sans jeton
@@ -72,10 +82,14 @@ directement.
 | `add_purchases` | ajoute des gros achats ; si l'un est invalide, aucun n'est ajouté |
 | `update_purchase` | change n'importe quel champ d'un gros achat ; un montant à 0 l'efface |
 | `remove_purchases` | supprime des gros achats |
+| `list_notes` | les notes avec leur texte complet, la dernière modifiée d'abord |
+| `add_note` | crée une note ; la première ligne est le titre |
+| `update_note` | ajoute des lignes à la fin d'une note (`append`) ou remplace tout son texte (`text`) |
+| `remove_notes` | supprime des notes |
 
-Les articles, les tâches et les gros achats ajoutés par le MCP portent une pastille « Claude ». Les consignes
-données à Claude (une recette = un appel, réutiliser le nom d'un article équivalent) sont dans
-`app/mcp_server.py`.
+Les articles, les tâches, les gros achats et les notes ajoutés par le MCP portent une pastille
+« Claude ». Les consignes données à Claude (une recette = un appel, réutiliser le nom d'un
+article équivalent, compléter une note plutôt que la réécrire) sont dans `app/mcp_server.py`.
 
 ```bash
 claude mcp add --transport http frigo http://<hôte>:8000/mcp --header "Authorization: Bearer $FRIGO_MCP_TOKEN"

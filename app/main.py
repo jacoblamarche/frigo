@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from mcp.server.transport_security import TransportSecuritySettings
 
-from app import groceries, purchases, recipes, tasks
+from app import groceries, notes, purchases, recipes, tasks
 from app.db import connect, data_version, migrate
 from app.mcp_server import AUTHOR, build_mcp
 from app.settings import Settings, bearer_ok, same_origin
@@ -26,6 +26,7 @@ SECTIONS = [
     {"id": "recettes", "label": "Recettes", "path": "/recettes"},
     {"id": "taches", "label": "Tâches", "path": "/taches"},
     {"id": "achats", "label": "Gros achats", "path": "/achats"},
+    {"id": "notes", "label": "Notes", "path": "/notes"},
 ]
 
 
@@ -623,5 +624,77 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ):
         purchases.remove(con, purchase_id)
         return RedirectResponse(purchases_url(statut, etiquette), status_code=303)
+
+    def notes_context(con) -> dict:
+        return {"section": "notes", "notes": notes.list_notes(con), "etag": dated_etag(con)}
+
+    def note_page(
+        request: Request,
+        draft: str,
+        note: notes.Note | None = None,
+        error: str = "",
+        status_code: int = 422,
+    ) -> Response:
+        return render(
+            request,
+            "note.html",
+            {
+                "section": "notes",
+                "note": note,
+                "draft": draft,
+                "links": purchases.find_links(draft),
+                "error": error,
+            },
+            status_code=status_code if error else 200,
+        )
+
+    @app.get("/notes")
+    def notes_page(request: Request, con=Depends(get_db)):
+        return render(request, "notes.html", notes_context(con))
+
+    @app.get("/notes/liste")
+    def notes_fragment(request: Request, con=Depends(get_db)):
+        return unless_unchanged(
+            request,
+            dated_etag(con),
+            lambda: render(request, "_notes_liste.html", notes_context(con)),
+        )
+
+    @app.get("/notes/nouvelle")
+    def new_note_page(request: Request):
+        return note_page(request, "")
+
+    @app.post("/notes/ajouter")
+    def add_note(request: Request, texte: str = Form(""), con=Depends(get_db)):
+        try:
+            notes.add(con, texte, request.state.person)
+        except ValueError as error:
+            return note_page(request, texte, error=str(error))
+        return RedirectResponse("/notes", status_code=303)
+
+    @app.get("/notes/{note_id:int}")
+    def note_sheet(request: Request, note_id: int, con=Depends(get_db)):
+        note = notes.get(con, note_id)
+        if note is None:
+            return RedirectResponse("/notes", status_code=303)
+        return note_page(request, note.body, note)
+
+    @app.post("/notes/{note_id:int}/modifier")
+    def edit_note(request: Request, note_id: int, texte: str = Form(""), con=Depends(get_db)):
+        note = notes.get(con, note_id)
+        try:
+            notes.update(con, note_id, texte)
+        except LookupError:
+            # Supprimée par l'autre personne pendant qu'on écrivait : on garde le texte tapé.
+            message = "Cette note a été supprimée entre-temps. « Enregistrer » la recrée."
+            return note_page(request, texte, None, message, status_code=409)
+        except ValueError as error:
+            return note_page(request, texte, note, str(error))
+        return RedirectResponse("/notes", status_code=303)
+
+    @app.post("/notes/{note_id:int}/supprimer")
+    def remove_note(note_id: int, con=Depends(get_db)):
+        notes.remove(con, note_id)
+        return RedirectResponse("/notes", status_code=303)
 
     return app

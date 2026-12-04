@@ -68,6 +68,10 @@ def test_tools_are_listed(mcp):
         "add_purchases",
         "update_purchase",
         "remove_purchases",
+        "list_notes",
+        "add_note",
+        "update_note",
+        "remove_notes",
     }
 
 
@@ -404,3 +408,33 @@ def test_remove_purchases(mcp):
     [purchase] = call(mcp, "add_purchases", items=[{"title": "Divan"}])
     removed = call(mcp, "remove_purchases", ids=[purchase["id"], 999])
     assert removed == {"done": [purchase["id"]], "skipped": [999]}
+
+
+def test_claude_takes_dictated_notes(mcp):
+    assert call(mcp, "list_notes") == []
+    note = call(mcp, "add_note", text="Chambre principale\n12 pi 4 po × 14 pi 2 po")
+    assert note["title"] == "Chambre principale"
+    assert note["added_by"] == "Claude"
+    assert note["updated_on"].startswith(tasks.today().isoformat())
+
+    added = call(mcp, "update_note", id=note["id"], append="Garde-robe : 6 pi")
+    assert added["text"] == "Chambre principale\n12 pi 4 po × 14 pi 2 po\nGarde-robe : 6 pi"
+    replaced = call(mcp, "update_note", id=note["id"], text="Chambre des maîtres\n12 pi")
+    assert replaced["title"] == "Chambre des maîtres"
+    assert [n["text"] for n in call(mcp, "list_notes")] == ["Chambre des maîtres\n12 pi"]
+
+    page = mcp.get("/notes").text
+    assert '<span class="by" title="Ajoutée par Claude">Claude</span>' in page
+
+    removed = call(mcp, "remove_notes", ids=[note["id"], 99])
+    assert removed == {"done": [note["id"]], "skipped": [99]}
+    assert call(mcp, "list_notes") == []
+
+
+def test_update_note_takes_append_or_text(mcp):
+    note = call(mcp, "add_note", text="Chambre")
+    for arguments in ({}, {"append": "12 pi", "text": "Salon"}):
+        assert "l'un des deux" in tool_error(mcp, "update_note", id=note["id"], **arguments)
+    assert "Aucune note 99" in tool_error(mcp, "update_note", id=99, append="12 pi")
+    assert "vide" in tool_error(mcp, "add_note", text=" ")
+    assert call(mcp, "list_notes")[0]["text"] == "Chambre"
