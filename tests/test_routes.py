@@ -1,6 +1,6 @@
 import re
 from contextlib import closing
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
@@ -297,13 +297,14 @@ def test_a_new_task_defaults_to_me_and_the_current_column(client):
 
 
 def test_adding_a_task_goes_to_its_column(client, settings):
+    due = tasks.today() + timedelta(days=10)
     response = new_task(
         client,
         "appeler le plombier",
         priorite="2",
         personne="Catherine",
         etat="en-cours",
-        echeance="2026-12-05",
+        echeance=due.isoformat(),
         note="Fuite sous l'évier",
         pour="moi",
     )
@@ -313,13 +314,13 @@ def test_adding_a_task_goes_to_its_column(client, settings):
     assert "Appeler le plombier" in page
     assert '<span class="pill p-haute">Haute</span>' in page
     assert 'class="who who-1" title="Catherine">C<' in page
-    assert "sam. 5 déc." in page
+    assert tasks.day_label(due) in page
     assert "Fuite" not in page
     assert "Fait →" in page
 
     sheet = client.get(f"/taches/{task_ids(settings)['Appeler le plombier']}").text
     assert "Fuite sous l&#39;évier</textarea>" in sheet
-    assert 'value="2026-12-05"' in sheet
+    assert f'value="{due.isoformat()}"' in sheet
     assert "Ajoutée par Jacob" in sheet
 
 
