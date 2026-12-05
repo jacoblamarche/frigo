@@ -59,6 +59,9 @@ Gros achats (Idée, À l'étude, Prêt à acheter, Acheté) :
 - « On l'a payé 480 $ » : update_purchase avec `status` `bought` et `paid` 480.
 - Modèles comparés, liens et notes vont dans `details`. update_purchase remplace tout le
   texte : pour ajouter une note, repartir des détails renvoyés par list_purchases.
+- Dans la fiche, une ligne de `details` qui finit par « : » devient un titre, une ligne qui
+  commence par « - » une puce, et une ligne vide sépare les sections. Un lien s'affiche par le
+  nom de son site : le précéder de ce qu'il montre (« Fiche technique : https://… »).
 - Les identifiants à passer aux autres outils viennent de list_purchases.
 
 Notes (texte libre, comme l'app Notes de l'iPhone) :

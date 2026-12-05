@@ -142,7 +142,17 @@ header .sub { color: var(--muted); font-size: 13px; margin-left: 8px; font-weigh
 .notes .when { flex: none; }
 .notes .preview { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 16 px : en dessous, Safari sur iPhone zoome dans le champ. */
-.sheet .note-text { min-height: 55vh; font-size: 16px; line-height: 1.5; }
+.sheet .note-text, .sheet .details textarea { min-height: 55vh; font-size: 16px; line-height: 1.5; }
+.details { display: grid; gap: 4px; }
+.details-top { display: flex; justify-content: space-between; align-items: baseline; }
+.details-top .btn.ghost { padding: 0; font-size: 14px; }
+.details.open .details-top .btn, .details.open .read, .details:not(.open) textarea { display: none; }
+.details .read { display: grid; gap: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.read p, .read ul { margin: 0; }
+.read ul { padding-left: 20px; display: grid; gap: 6px; }
+.read .spaced { margin-top: 10px; }
+.read .title { font-weight: 600; }
+.read a { color: var(--accent); font-weight: 600; text-decoration: none; }
 
 nav.tabs { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--line); display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); }
 nav.tabs .inner { display: flex; width: 100%; max-width: 480px; }
