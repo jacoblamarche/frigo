@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ purchase.title if purchase else 'Nouveau gros achat' }} · frigo{% endblock %}
 {% block heading %}{{ 'Gros achat' if purchase else 'Nouveau gros achat' }}{% endblock %}
+{% macro segments(line) %}
+  {%- for text, url in line %}{% if url %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ text }}&nbsp;↗</a>{% else %}{{ text }}{% endif %}{% endfor -%}
+{% endmacro %}
 {% block content %}
 <section class="screen">
   <p class="hint"><a href="{{ back }}">← Gros achats</a></p>
@@ -28,12 +31,25 @@
       <label>Budget estimé <input name="budget" value="{{ typed.budget if typed else (draft.budget|dollars if draft.budget) }}" inputmode="decimal" placeholder="Ex. 1 200 $" autocomplete="off"></label>
       <label>Prix payé <input name="paye" value="{{ typed.paye if typed else (draft.paid|dollars if draft.paid) }}" inputmode="decimal" placeholder="À l'achat" autocomplete="off"></label>
     </div>
-    <label>Détails <textarea name="details" rows="6" placeholder="Modèles comparés, liens, notes">{{ draft.details }}</textarea></label>
-    {% if draft.links %}
-    <div class="links">
-      {% for url, label in draft.links %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ label }}</a>{% endfor %}
+    {% set blocks = draft.blocks %}
+    <div class="details{{ ' open' if not blocks }}" id="details">
+      <div class="details-top">
+        <label for="details-text">Détails</label>
+        {% if blocks %}<button class="btn ghost" type="button" data-toggle="details">Modifier</button>{% endif %}
+      </div>
+      {% if blocks %}
+      <div class="read">
+        {% for b in blocks %}
+        {% if b.kind == 'list' %}
+        <ul class="{{ 'spaced' if b.spaced }}">{% for item in b.lines %}<li>{{ segments(item) }}</li>{% endfor %}</ul>
+        {% else %}
+        <p class="{{ b.kind }}{{ ' spaced' if b.spaced }}">{{ segments(b.lines[0]) }}</p>
+        {% endif %}
+        {% endfor %}
+      </div>
+      {% endif %}
+      <textarea id="details-text" name="details" rows="14" placeholder="Modèles comparés, liens, notes">{{ draft.details }}</textarea>
     </div>
-    {% endif %}
     {% if purchase %}<p class="hint">Ajouté par {{ purchase.added_by }}{% if purchase.bought_on %} · acheté {{ purchase.bought_on|day }}{% endif %}</p>{% endif %}
     <input type="hidden" name="statut" value="{{ statut }}">
     <input type="hidden" name="etiquette" value="{{ etiquette }}">

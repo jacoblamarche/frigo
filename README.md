@@ -50,7 +50,9 @@ serveur MCP intégré.
   30 derniers jours ; la puce « Acheté » les montre tous.
 - Un achat fait compare le prix au budget : « Payé 480 $ · budget 550 $ · 70 $ sous le
   budget ».
-- Les liens des détails sont cliquables dans la fiche.
+- La fiche affiche les détails mis en forme : une ligne qui finit par « : » devient un titre,
+  une ligne qui commence par « - » une puce. Les liens restent dans le texte, sous le nom du
+  site. « Modifier » ouvre le champ pour changer le texte.
 
 ## Notes
 

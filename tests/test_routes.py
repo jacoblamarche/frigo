@@ -449,9 +449,28 @@ def test_adding_a_purchase_shows_its_card(client, settings):
     assert 'value="Music room"' in sheet
     assert 'value="1\xa0200\xa0$"' in sheet
     assert 'value="pret" checked' in sheet
-    assert '<a href="https://www.steves.ca/hs8" target="_blank"' in sheet
-    assert ">steves.ca/hs8</a>" in sheet
+    assert '<div class="details" id="details">' in sheet
+    assert 'data-toggle="details">Modifier</button>' in sheet
+    assert (
+        '<p class="line">HS8 : <a href="https://www.steves.ca/hs8" target="_blank" '
+        'rel="noopener noreferrer">steves.ca&nbsp;↗</a></p>'
+    ) in sheet
     assert "Ajouté par Jacob" in sheet
+
+
+def test_a_purchase_without_details_opens_the_field(client):
+    sheet = client.get("/achats/nouveau").text
+    assert '<div class="details open" id="details">' in sheet
+    assert 'data-toggle="details"' not in sheet
+    assert 'class="read"' not in sheet
+
+
+def test_details_are_escaped_when_read(client, settings):
+    new_purchase(client, "Micro-ondes", details="Titre <b>gras</b> :\n- <script>x()</script>")
+    sheet = client.get(f"/achats/{purchase_ids(settings)['Micro-ondes']}").text
+    assert '<p class="title">Titre &lt;b&gt;gras&lt;/b&gt; :</p>' in sheet
+    assert "<li>&lt;script&gt;x()&lt;/script&gt;</li>" in sheet
+    assert "<script>x()" not in sheet
 
 
 def test_a_new_purchase_takes_the_current_filter(client):

@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app import groceries, purchases, tasks
-from app.purchases import Fields
+from app.purchases import Block, Fields, to_blocks
 
 
 def add(con, title="système de son", added_by="Jacob", **fields):
@@ -205,13 +205,58 @@ def test_the_gap_between_budget_and_price(con, budget, paid, gap):
     assert add(con, status="bought", budget=budget, paid=paid).gap == gap
 
 
-def test_links_are_found_in_the_details():
-    details = (
+def test_links_are_found_in_a_text():
+    text = (
         "Yamaha HS8 (https://www.steves.ca/hs8).\n"
         "Caisson : https://amazon.ca/dp/B0?ref=x, ou https://www.steves.ca/hs8 encore.\n"
         "Pas un lien : ftp://exemple.com"
     )
-    assert Fields("Son", details=details).links == [
+    assert purchases.find_links(text) == [
         ("https://www.steves.ca/hs8", "steves.ca/hs8"),
         ("https://amazon.ca/dp/B0?ref=x", "amazon.ca/dp/B0?ref=x"),
     ]
+
+
+def test_details_read_as_titles_lists_and_lines():
+    details = (
+        "Dimensions :\r\n- Largeur : 22,5 po\r\n  - Hauteur : 13 po\r\n\r\n"
+        "Ventilation : 1 po au-dessus.\r\nÀ vérifier."
+    )
+    assert Fields("Micro-ondes", details=details).blocks == [
+        Block("title", [[("Dimensions :", "")]]),
+        Block("list", [[("Largeur : 22,5 po", "")], [("Hauteur : 13 po", "")]]),
+        Block("line", [[("Ventilation : 1 po au-dessus.", "")]], spaced=True),
+        Block("line", [[("À vérifier.", "")]]),
+    ]
+
+
+def test_a_blank_line_starts_a_new_list():
+    found = to_blocks("- Home Depot\n• Walmart\n\n\n- RONA")
+    assert [(b.kind, len(b.lines), b.spaced) for b in found] == [
+        ("list", 2, False),
+        ("list", 1, True),
+    ]
+
+
+def test_links_stay_in_the_text_under_their_site():
+    line = "HS8 (https://www.steves.ca/hs8). Caisson : https://Amazon.ca/dp/B0?ref=x, ftp://a.com"
+    assert to_blocks(line)[0].lines == [
+        [
+            ("HS8 (", ""),
+            ("steves.ca", "https://www.steves.ca/hs8"),
+            ("). Caisson : ", ""),
+            ("amazon.ca", "https://Amazon.ca/dp/B0?ref=x"),
+            (", ftp://a.com", ""),
+        ]
+    ]
+    assert to_blocks("- https://flipp.com")[0].lines == [[("flipp.com", "https://flipp.com")]]
+    assert to_blocks("Vide : https://)")[0].lines == [[("Vide : https://)", "")]]
+
+
+def test_amounts_stay_with_their_unit():
+    [block] = to_blocks("- Home Depot : 128 $, rabais de 25 %, 2 $")
+    assert block.lines == [[("Home Depot : 128\xa0$, rabais de 25\xa0%, 2\xa0$", "")]]
+
+
+def test_empty_details_have_nothing_to_read():
+    assert to_blocks(" \r\n\n") == []

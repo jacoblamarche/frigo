@@ -16,6 +16,10 @@ MAX_AMOUNT = 10_000_000
 # « 1 200 », « 1,200 » ou « 1200 », puis des cents facultatifs : « 479,99 ».
 AMOUNT_RE = re.compile(r"(\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,](\d{1,2}))?")
 LINK_RE = re.compile(r"https?://[^\s<>\"']+")
+SITE_RE = re.compile(r"https?://(?:www\.)?([^/?#:@]+)")
+# Le « $ » et le « % » restent collés au nombre : « 128 $ » ne se coupe pas en fin de ligne.
+UNIT_RE = re.compile(r"(\d) ([$%])")
+BULLETS = ("- ", "• ")
 
 
 @dataclass(frozen=True)
@@ -41,6 +45,52 @@ def find_links(text: str) -> list[tuple[str, str]]:
     return [(link, link.split("://", 1)[1].removeprefix("www.")) for link in dict.fromkeys(found)]
 
 
+@dataclass
+class Block:
+    """Un morceau des détails en lecture : `title`, `line` ou `list` (une ligne par puce).
+
+    Une ligne est une suite de (texte, url), url vide pour du texte. `spaced` : après une ligne
+    vide.
+    """
+
+    kind: str
+    lines: list[list[tuple[str, str]]]
+    spaced: bool = False
+
+
+def _segments(line: str) -> list[tuple[str, str]]:
+    """Le texte d'une ligne, chaque lien remplacé par le nom de son site."""
+    segments, start = [], 0
+    for match in LINK_RE.finditer(line):
+        link = match.group().rstrip(".,;:!?)»")
+        if site := SITE_RE.match(link):
+            segments += [(line[start : match.start()], ""), (site[1].lower(), link)]
+            start = match.start() + len(link)
+    segments.append((line[start:], ""))
+    return [(t if url else UNIT_RE.sub("\\1\xa0\\2", t), url) for t, url in segments if t]
+
+
+def to_blocks(text: str) -> list[Block]:
+    """Les détails mis en forme : « - » fait une puce, une ligne qui finit par « : » un titre."""
+    found: list[Block] = []
+    spaced = False
+    for line in map(str.strip, text.splitlines()):
+        if not line:
+            spaced = bool(found)
+            continue
+        if line.startswith(BULLETS):
+            item = _segments(line[2:].strip())
+            if found and found[-1].kind == "list" and not spaced:
+                found[-1].lines.append(item)
+            else:
+                found.append(Block("list", [item], spaced))
+        else:
+            kind = "title" if line.endswith(":") else "line"
+            found.append(Block(kind, [_segments(line)], spaced))
+        spaced = False
+    return found
+
+
 def dollars(amount: int) -> str:
     """« 1 200 $ », avec des espaces insécables."""
     return f"{amount:,}".replace(",", " ") + " $"
@@ -59,8 +109,8 @@ class Fields:
     tags: list[str] = field(default_factory=list)
 
     @property
-    def links(self) -> list[tuple[str, str]]:
-        return find_links(self.details)
+    def blocks(self) -> list[Block]:
+        return to_blocks(self.details)
 
 
 @dataclass(kw_only=True)
