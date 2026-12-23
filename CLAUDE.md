@@ -4,7 +4,8 @@ frigo est une petite application web pour deux personnes qui partagent une maiso
 la liste d'épicerie, les recettes, les tâches, les gros achats à planifier et des notes. Un
 serveur MCP intégré à l'application permet à Claude de les remplir. Le projet est en Python
 3.13 avec FastAPI, des pages Jinja, un peu de JavaScript sans framework et SQLite. Il est conçu
-pour le téléphone : 480 px de large au maximum.
+pour le téléphone : 480 px de large au maximum, sauf le tableau des tâches, qui montre ses
+trois colonnes côte à côte à partir de 800 px.
 
 ## Commandes
 
@@ -29,8 +30,9 @@ FRIGO_DEV_USER=Alex uvicorn app.main:create_app --factory --host 127.0.0.1 --rel
   consignes envoyées à Claude.
 - `app/templates/` : une page par écran. Les fragments `_*.html` sont rechargés par le
   rafraîchissement automatique (`/<onglet>/liste`). Les fiches d'édition sont des pages.
-- `app/static/app.js` : les formulaires `data-async`, `data-confirm` et `data-toggle`, et le
-  rafraîchissement toutes les 5 secondes par ETag.
+- `app/static/app.js` : les formulaires `data-async`, `data-confirm` et `data-toggle`, le
+  rafraîchissement toutes les 5 secondes par ETag, et le défilement et le glissement du tableau
+  des tâches.
 - `tests/` : un fichier par module (`test_<module>.py`), plus `test_routes.py` et
   `test_mcp.py`.
 

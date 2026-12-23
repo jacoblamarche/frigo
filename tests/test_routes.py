@@ -282,11 +282,33 @@ def new_task(client, titre, **fields):
     return client.post("/taches/ajouter", data={"titre": titre, **fields}, follow_redirects=False)
 
 
+def column(page, slug):
+    return re.search(rf'<section class="column" id="{slug}".*?</section>', page, re.S)[0]
+
+
 def test_tasks_tab_starts_empty(client):
     page = client.get("/taches").text
     assert 'href="/taches" class="on"' in page
     assert "Rien à faire." in page
-    assert 'href="/taches/nouvelle?colonne=a-faire&amp;pour="' in page
+    for slug in ("a-faire", "en-cours", "fait"):
+        assert f'href="/taches/nouvelle?colonne={slug}&amp;pour="' in column(page, slug)
+
+
+def test_all_columns_show_together_and_the_tab_marks_the_current_one(client, settings):
+    new_task(client, "Tondre")
+    new_task(client, "Peindre", etat="en-cours")
+    new_task(client, "Payer Hydro", etat="fait")
+
+    page = client.get("/taches?colonne=en-cours&pour=moi").text
+    page_all = client.get("/taches?colonne=en-cours").text
+    for slug, titre in (("a-faire", "Tondre"), ("en-cours", "Peindre"), ("fait", "Payer Hydro")):
+        assert titre in column(page_all, slug)
+        assert page_all.count(f">{titre}</a>") == 1
+        assert titre not in page
+    assert re.findall(r'<a class="on" href="/taches\?colonne=([^&]+)', page) == ["en-cours"]
+    # La fiche ramène à la colonne de la carte, pas à celle de l'onglet.
+    task_id = task_ids(settings)["Tondre"]
+    assert f'href="/taches/{task_id}?colonne=a-faire&amp;pour="' in page_all
 
 
 def test_a_new_task_defaults_to_me_and_the_current_column(client):
@@ -310,7 +332,7 @@ def test_adding_a_task_goes_to_its_column(client, settings):
     )
     assert response.headers["location"] == "/taches?colonne=en-cours&pour=moi"
 
-    page = client.get("/taches?colonne=en-cours").text
+    page = column(client.get("/taches?colonne=en-cours").text, "en-cours")
     assert "Appeler le plombier" in page
     assert '<span class="pill p-haute">Haute</span>' in page
     assert 'class="who who-1" title="Catherine">C<' in page
@@ -347,7 +369,7 @@ def test_column_counts_and_the_person_filter(client, settings):
     assert re.search(r'En cours <span class="n">0</span>', mine)
     assert "Pour Catherine" in client.get("/taches?pour=catherine").text
     nobody = client.get("/taches?colonne=en-cours&pour=personne").text
-    assert "Pour personne" in nobody
+    assert "Pour personne" in column(nobody, "en-cours")
 
     catherine = client.get("/taches", headers={"X-Email": "catherine@example.com"}).text
     chips = re.findall(r'<a class="chip[^"]*"[^>]*>([^<]+)<', catherine)
@@ -362,11 +384,22 @@ def test_the_card_button_advances_once(client, settings):
             f"/taches/{task_id}/avancer", data={"de": "todo"}, headers={"X-Frigo-Async": "1"}
         )
         assert response.status_code == 204
-    assert "Peindre la music room" in client.get("/taches?colonne=en-cours").text
+    assert "Peindre la music room" in column(client.get("/taches").text, "en-cours")
 
     client.post(f"/taches/{task_id}/avancer", data={"de": "doing"})
-    done = client.get("/taches?colonne=fait").text
+    done = column(client.get("/taches").text, "fait")
     assert "Fait aujourd&#39;hui" in done and "→</button>" not in done
+
+
+def test_a_dragged_card_moves_unless_someone_moved_it_first(client, settings):
+    new_task(client, "Payer Hydro", etat="fait")
+    url = f"/taches/{task_ids(settings)['Payer Hydro']}/deplacer"
+    response = client.post(url, data={"de": "done", "vers": "todo"}, headers={"X-Frigo-Async": "1"})
+    assert response.status_code == 204
+    assert "Payer Hydro" in column(client.get("/taches").text, "a-faire")
+
+    client.post(url, data={"de": "done", "vers": "doing"})
+    assert "Payer Hydro" in column(client.get("/taches").text, "a-faire")
 
 
 def test_editing_moves_back_and_returns_to_the_same_view(client, settings):
@@ -378,7 +411,7 @@ def test_editing_moves_back_and_returns_to_the_same_view(client, settings):
         follow_redirects=False,
     )
     assert response.headers["location"] == "/taches?colonne=fait&pour=personne"
-    assert "Payer Hydro" in client.get("/taches").text
+    assert "Payer Hydro" in column(client.get("/taches").text, "a-faire")
 
 
 def test_overdue_tasks_are_flagged(client, settings):

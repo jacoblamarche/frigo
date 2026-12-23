@@ -204,22 +204,27 @@ def update(con: sqlite3.Connection, task_id: int, fields: Fields, people: list[s
     return get(con, task_id)
 
 
-def advance(con: sqlite3.Connection, task_id: int, from_status: str) -> bool:
-    """Passe à la colonne suivante, seulement si la tâche est encore dans `from_status` : un
-    double toucher, ou l'autre personne qui l'a déjà avancée, ne lui fait pas sauter une
-    colonne."""
-    if from_status not in STATUSES[:-1]:
+def move(con: sqlite3.Connection, task_id: int, from_status: str, to_status: str) -> bool:
+    """Change de colonne, seulement si la tâche est encore dans `from_status` : un double
+    toucher, ou l'autre personne qui l'a déjà déplacée, ne lui fait pas sauter une colonne."""
+    if to_status not in STATUSES or to_status == from_status:
         return False
-    to = STATUSES[STATUSES.index(from_status) + 1]
     stamp = now()
     with con:
         moved = con.execute(
             "UPDATE tasks SET status = ?, done_at = ?, updated_at = ? WHERE id = ? AND status = ?",
-            (to, stamp if to == "done" else None, stamp, task_id, from_status),
+            (to_status, stamp if to_status == "done" else None, stamp, task_id, from_status),
         ).rowcount
         if moved:
             bump_version(con)
     return bool(moved)
+
+
+def advance(con: sqlite3.Connection, task_id: int, from_status: str) -> bool:
+    """Passe à la colonne suivante."""
+    if from_status not in STATUSES[:-1]:
+        return False
+    return move(con, task_id, from_status, STATUSES[STATUSES.index(from_status) + 1])
 
 
 def remove(con: sqlite3.Connection, task_id: int) -> bool:

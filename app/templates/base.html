@@ -13,7 +13,7 @@
   <script src="{{ static('app.js') }}" defer></script>
 </head>
 <body>
-  <div class="app">
+  <div class="app {% block layout %}{% endblock %}">
     <header>
       <h1>{% block heading %}{% endblock %}</h1>
       <div class="me" title="{{ person }}">{{ person[:1] }}</div>
