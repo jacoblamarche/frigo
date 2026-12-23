@@ -26,13 +26,15 @@ serveur MCP intégré.
 
 ## Tâches
 
-- Un tableau à trois colonnes, À faire, En cours et Fait, affichées en onglets. Fait ne montre
+- Un tableau à trois colonnes, À faire, En cours et Fait. À l'ordinateur, elles sont côte à
+  côte ; au téléphone, on glisse de l'une à l'autre, ou on touche son onglet. Fait ne montre
   que les tâches finies dans les 14 derniers jours.
 - Une tâche a un titre, une priorité (Basse, Normale, Haute), une personne (ou personne), une
   échéance et une note facultatives. Dans chaque colonne, elle se classe par priorité, puis
   par échéance. Une échéance dépassée est en rouge.
 - Un filtre : Tout le monde, Moi, l'autre personne, Personne.
-- « En cours → » ou « Fait → » sur la carte fait avancer la tâche. Toucher la carte ouvre sa
+- « En cours → » ou « Fait → » sur la carte fait avancer la tâche. À la souris, on peut aussi
+  glisser la carte dans n'importe quelle colonne. Toucher la carte ouvre sa
   fiche, où l'on peut tout changer, y compris la ramener dans une colonne précédente, ou la
   supprimer.
 - Les jours affichés suivent l'heure de l'Est (`America/Toronto`).

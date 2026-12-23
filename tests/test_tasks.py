@@ -122,6 +122,26 @@ def test_advance_only_moves_from_the_column_the_card_was_in(con):
     assert not tasks.advance(con, task.id, "done")
 
 
+def test_move_reaches_any_column_and_goes_back(con):
+    task = add(con)
+    assert tasks.move(con, task.id, "todo", "done")
+    assert tasks.get(con, task.id).done_on == tasks.today()
+
+    assert tasks.move(con, task.id, "done", "todo")
+    moved = tasks.get(con, task.id)
+    assert (moved.status, moved.done_on) == ("todo", None)
+
+
+@pytest.mark.parametrize(
+    ("from_status", "to_status"),
+    [("doing", "done"), ("todo", "todo"), ("todo", "ailleurs"), ("", "done")],
+)
+def test_move_ignores_a_stale_or_unknown_column(con, from_status, to_status):
+    task = add(con)
+    assert not tasks.move(con, task.id, from_status, to_status)
+    assert tasks.get(con, task.id).status == "todo"
+
+
 def test_remove(con):
     task = add(con)
     assert tasks.remove(con, task.id)

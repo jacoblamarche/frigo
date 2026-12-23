@@ -1,14 +1,20 @@
 // Les formulaires data-async partent sans recharger la page, et la liste se met à jour
 // toute seule quand l'autre personne la modifie.
 const liste = document.getElementById('liste');
+let dragged = null;
 
 async function refresh() {
   if (!liste) return;
   try {
     const response = await fetch(liste.dataset.src, { headers: { 'If-None-Match': liste.dataset.etag } });
     if (response.status !== 200) return;
+    const html = await response.text();
+    // Remplacer la carte qu'on glisse annulerait le geste : on réessaiera au prochain tour.
+    if (dragged) return;
+    const left = liste.querySelector('.board')?.scrollLeft;
     liste.dataset.etag = response.headers.get('ETag');
-    liste.innerHTML = await response.text();
+    liste.innerHTML = html;
+    liste.querySelector('.board')?.scrollTo({ left, behavior: 'instant' });
     const count = liste.querySelector('[data-count]');
     const counter = document.getElementById('count');
     if (count && counter) counter.textContent = `${count.dataset.count} à acheter`;
@@ -42,6 +48,94 @@ document.addEventListener('click', (event) => {
   if (!toggle) return;
   event.preventDefault();
   document.getElementById(toggle.dataset.toggle).classList.toggle('open');
+});
+
+// Au téléphone, les colonnes des tâches défilent de côté et les onglets suivent.
+function scrollToColumn(tab, behavior) {
+  const columns = liste.querySelectorAll('.column');
+  const index = [...liste.querySelectorAll('.seg a')].indexOf(tab);
+  liste.querySelector('.board').scrollTo({ left: columns[index].offsetLeft - columns[0].offsetLeft, behavior });
+}
+
+function selectColumn(index) {
+  const tabs = [...liste.querySelectorAll('.seg a')];
+  const tab = tabs[index];
+  if (tab.classList.contains('on')) return;
+  tabs.forEach((t) => t.classList.toggle('on', t === tab));
+  liste.dataset.src = `/taches/liste${tab.search}`;
+  history.replaceState(null, '', tab.href);
+  for (const chip of liste.querySelectorAll('.chip')) {
+    const url = new URL(chip.href);
+    url.searchParams.set('colonne', new URL(tab.href).searchParams.get('colonne'));
+    chip.href = url;
+  }
+}
+
+// L'événement scroll ne remonte pas : on l'écoute en phase de capture.
+document.addEventListener('scroll', ({ target }) => {
+  if (!target.matches?.('.board')) return;
+  const range = target.scrollWidth - target.clientWidth;
+  if (range > 0) selectColumn(Math.round((target.scrollLeft / range) * (target.children.length - 1)));
+}, true);
+
+document.addEventListener('click', (event) => {
+  const tab = event.target.closest('.seg a');
+  if (!tab || event.metaKey || event.ctrlKey) return;
+  event.preventDefault();
+  scrollToColumn(tab);
+});
+
+const currentTab = document.querySelector('.seg a.on');
+if (currentTab) scrollToColumn(currentTab, 'instant');
+
+// Glisser une carte est réservé à la souris : au doigt, le geste se confond avec le défilement.
+document.addEventListener('dragstart', (event) => {
+  const card = event.target.closest?.('.card[draggable]');
+  if (!card) return;
+  if (!matchMedia('(pointer: fine)').matches) {
+    event.preventDefault();
+    return;
+  }
+  dragged = card;
+  card.classList.add('dragging');
+  event.dataTransfer.effectAllowed = 'move';
+  // Firefox ne commence pas un glissement sans données.
+  event.dataTransfer.setData('text/plain', card.querySelector('.title').textContent);
+});
+
+function dropColumn(event) {
+  const column = dragged && event.target.closest?.('.column');
+  return column && column !== dragged.closest('.column') ? column : null;
+}
+
+function highlight(column) {
+  document.querySelectorAll('.column').forEach((c) => c.classList.toggle('over', c === column));
+}
+
+document.addEventListener('dragover', (event) => {
+  if (!dragged) return;
+  const column = dropColumn(event);
+  if (column) event.preventDefault();
+  highlight(column);
+});
+
+document.addEventListener('drop', async (event) => {
+  const column = dropColumn(event);
+  if (!column) return;
+  event.preventDefault();
+  const body = new FormData();
+  body.set('de', dragged.closest('.column').dataset.status);
+  body.set('vers', column.dataset.status);
+  const url = `/taches/${dragged.dataset.id}/deplacer`;
+  dragged = null;
+  await fetch(url, { method: 'POST', body, headers: { 'X-Frigo-Async': '1' } });
+  await refresh();
+});
+
+document.addEventListener('dragend', () => {
+  document.querySelector('.dragging')?.classList.remove('dragging');
+  dragged = null;
+  highlight(null);
 });
 
 setInterval(() => document.visibilityState === 'visible' && refresh(), 5000);

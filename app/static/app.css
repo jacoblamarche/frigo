@@ -103,6 +103,11 @@ header .sub { color: var(--muted); font-size: 13px; margin-left: 8px; font-weigh
 .seg a { flex: 1; text-align: center; padding: 8px 4px; border-radius: 8px; font-size: 14px; color: var(--muted); text-decoration: none; }
 .seg a.on { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
 .seg .n { font-weight: 400; color: var(--muted); margin-left: 2px; }
+.board { position: relative; display: flex; gap: 10px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px; scrollbar-width: none; }
+@media (prefers-reduced-motion: no-preference) { .board { scroll-behavior: smooth; } }
+.column { flex: 0 0 88%; min-width: 0; scroll-snap-align: start; }
+.column h2 { display: none; margin: 0 2px 8px; font-size: 15px; }
+.column h2 .n { font-weight: 400; color: var(--muted); margin-left: 2px; }
 .cards { display: grid; gap: 8px; }
 .card { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; }
 .card .top { display: flex; gap: 8px; align-items: flex-start; }
@@ -123,6 +128,15 @@ header .sub { color: var(--muted); font-size: 13px; margin-left: 8px; font-weigh
 .who-2 { background: #d97706; }
 .late { color: var(--danger); font-weight: 600; }
 .btn.add-card { display: block; margin-top: 10px; padding: 11px; text-align: center; text-decoration: none; background: var(--card); color: var(--accent); border: 1px dashed #c9c4bb; }
+@media (min-width: 800px) {
+  .app.wide { max-width: 1200px; }
+  .wide .seg { display: none; }
+  .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 0; padding: 0; overflow: visible; }
+  .column { min-height: 50vh; padding: 12px 10px; background: #ebe8e2; border-radius: 12px; }
+  .column.over { outline: 2px dashed var(--accent); outline-offset: -2px; }
+  .column h2 { display: block; }
+  .card.dragging { opacity: .5; }
+}
 
 .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 12px; }
 .total { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; min-width: 0; }

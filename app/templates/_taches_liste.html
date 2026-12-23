@@ -9,37 +9,45 @@
   {% endfor %}
 </div>
 
-{% set shown = board[column.status] %}
-{% if shown %}
-<div class="cards">
-  {% for t in shown %}
-  <div class="card {{ 'done' if t.status == 'done' }}">
-    <div class="top">
-      <a class="title" href="/taches/{{ t.id }}?{{ query }}">{{ t.title }}</a>
-      <span class="pill p-{{ t.priority_label|lower }}">{{ t.priority_label }}</span>
+<div class="board">
+  {% for c in columns %}
+  {% set here = {'colonne': c.slug, 'pour': pour}|urlencode %}
+  <section class="column" id="{{ c.slug }}" data-status="{{ c.status }}" aria-label="{{ c.label }}">
+    <h2>{{ c.label }} <span class="n">{{ board[c.status]|length }}</span></h2>
+    {% if board[c.status] %}
+    <div class="cards">
+      {% for t in board[c.status] %}
+      <div class="card {{ 'done' if t.status == 'done' }}" draggable="true" data-id="{{ t.id }}">
+        <div class="top">
+          <a class="title" href="/taches/{{ t.id }}?{{ here }}" draggable="false">{{ t.title }}</a>
+          <span class="pill p-{{ t.priority_label|lower }}">{{ t.priority_label }}</span>
+        </div>
+        <div class="meta">
+          <span class="who {{ colors.get(t.assignee, '') }}" title="{{ t.assignee or 'Personne' }}">{{ t.assignee[:1] or '?' }}</span>
+          {% if t.status == 'done' %}
+          {% if t.done_on %}<span>Fait {{ t.done_on|day }}</span>{% endif %}
+          {% elif t.due %}
+          <span class="{{ 'late' if t.late }}">{{ t.due|day }}{% if t.late %} · en retard{% endif %}</span>
+          {% else %}
+          <span>Pas d'échéance</span>
+          {% endif %}
+          {% if t.added_by == mcp_author %}<span class="by" title="Ajoutée par {{ mcp_author }}">{{ mcp_author }}</span>{% endif %}
+          {% if t.next_column %}
+          <form class="move" method="post" action="/taches/{{ t.id }}/avancer" data-async>
+            <input type="hidden" name="de" value="{{ t.status }}">
+            <input type="hidden" name="colonne" value="{{ c.slug }}">
+            <input type="hidden" name="pour" value="{{ pour }}">
+            <button aria-label="Passer « {{ t.title }} » à {{ t.next_column.label }}">{{ t.next_column.label }} →</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
     </div>
-    <div class="meta">
-      <span class="who {{ colors.get(t.assignee, '') }}" title="{{ t.assignee or 'Personne' }}">{{ t.assignee[:1] or '?' }}</span>
-      {% if t.status == 'done' %}
-      {% if t.done_on %}<span>Fait {{ t.done_on|day }}</span>{% endif %}
-      {% elif t.due %}
-      <span class="{{ 'late' if t.late }}">{{ t.due|day }}{% if t.late %} · en retard{% endif %}</span>
-      {% else %}
-      <span>Pas d'échéance</span>
-      {% endif %}
-      {% if t.added_by == mcp_author %}<span class="by" title="Ajoutée par {{ mcp_author }}">{{ mcp_author }}</span>{% endif %}
-      {% if t.next_column %}
-      <form class="move" method="post" action="/taches/{{ t.id }}/avancer" data-async>
-        <input type="hidden" name="de" value="{{ t.status }}">
-        <input type="hidden" name="colonne" value="{{ column.slug }}">
-        <input type="hidden" name="pour" value="{{ pour }}">
-        <button aria-label="Passer « {{ t.title }} » à {{ t.next_column.label }}">{{ t.next_column.label }} →</button>
-      </form>
-      {% endif %}
-    </div>
-  </div>
+    {% else %}
+    <p class="empty">{{ c.empty }}</p>
+    {% endif %}
+    <a class="btn add-card" href="/taches/nouvelle?{{ here }}" aria-label="Nouvelle tâche dans {{ c.label }}">+ Nouvelle tâche</a>
+  </section>
   {% endfor %}
 </div>
-{% else %}
-<p class="empty">{{ column.empty }}</p>
-{% endif %}

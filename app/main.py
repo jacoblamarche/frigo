@@ -439,6 +439,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         tasks.advance(con, task_id, de)
         return back(request, tasks_url(colonne, pour))
 
+    @app.post("/taches/{task_id:int}/deplacer")
+    def move_task(
+        request: Request,
+        task_id: int,
+        de: str = Form(""),
+        vers: str = Form(""),
+        colonne: str = Form(""),
+        pour: str = Form(""),
+        con=Depends(get_db),
+    ):
+        tasks.move(con, task_id, de, vers)
+        return back(request, tasks_url(colonne, pour))
+
     @app.post("/taches/{task_id:int}/supprimer")
     def remove_task(
         task_id: int, colonne: str = Form(""), pour: str = Form(""), con=Depends(get_db)
