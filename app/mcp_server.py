@@ -1,5 +1,5 @@
 from contextlib import closing
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Literal
 
@@ -13,8 +13,8 @@ from app.db import connect
 AUTHOR = "Claude"
 
 INSTRUCTIONS = """\
-frigo tient la liste d'épicerie, les tâches, les gros achats et les notes de la maison de
-Jacob et Catherine.
+frigo tient la liste d'épicerie, les recettes, les tâches, les gros achats et les notes de la
+maison de Jacob et Catherine.
 
 Épicerie :
 - Pour une recette, ajouter tous les ingrédients en un seul appel à add_groceries, avec le nom
@@ -22,6 +22,8 @@ Jacob et Catherine.
 - Dans ce même appel, joindre `recipe` : frigo en garde une fiche, consultable dans l'app. Y
   mettre le lien d'origine, tous les ingrédients tels qu'écrits (préparation et produits en
   stock compris) et les étapes reformulées brièvement, sans recopier le texte du site.
+- Si `recipe_kept` est vrai, une fiche de ce nom existait déjà et n'a pas changé : le dire à
+  l'utilisateur, et ne la modifier avec update_recipe que s'il le demande.
 - Nommer l'article comme on le cherche à l'épicerie, sans la préparation : « oignons
   émincés » devient « Oignons ». La quantité reste telle qu'écrite (« 2 tasses », « 400 g »).
 - Avant d'ajouter, consulter list_groceries : si un article équivalent y est déjà (« Oignons »
@@ -37,6 +39,18 @@ Jacob et Catherine.
 - Pour déplacer un article quand on le demande, update_grocery avec `aisle` : le choix est
   retenu pour la prochaine fois.
 - Les identifiants à passer aux autres outils viennent de list_groceries.
+
+Recettes (les fiches que l'utilisateur garde et corrige d'une fois à l'autre) :
+- Pour garder une recette sans rien acheter, add_recipe. Avant, consulter list_recipes : si la
+  recette y est déjà, la modifier plutôt que d'en créer une deuxième.
+- « J'ai ajouté 30 g de farine » : lire la fiche avec get_recipe, puis, en un seul appel à
+  update_recipe, corriger la quantité et laisser une ligne datée dans `append_note`
+  (« 31 déc. : pâte trop collante, farine 500 → 530 g »). La date vient de `today` de
+  list_recipes.
+- `ingredients` et `steps` remplacent toute la liste : repartir de celle de get_recipe et ne
+  changer que ce qui est demandé.
+- Garder les quantités telles que données, sans convertir ni arrondir.
+- Les identifiants à passer aux autres outils viennent de list_recipes.
 
 Tâches (un tableau À faire, En cours, Fait) :
 - Avant d'ajouter, consulter list_tasks : si la tâche y est déjà, la modifier plutôt que d'en
@@ -118,6 +132,29 @@ class NewRecipe(BaseModel):
     steps: list[str] = Field(description="Étapes reformulées en peu de mots, une par élément")
 
 
+class NamedRecipe(NewRecipe):
+    name: str = Field(description="Ex. « Pain de ménage »")
+    notes: str = Field("", description="Remarques et ajustements de l'utilisateur, texte libre")
+
+
+class RecipeOut(NamedRecipe):
+    id: int
+    added_by: str
+
+
+class RecipeSummary(BaseModel):
+    id: int
+    name: str
+    servings: str
+    time: str
+    added_by: str
+
+
+class RecipeList(BaseModel):
+    recipes: list[RecipeSummary]
+    today: str = Field(description="Date du jour AAAA-MM-JJ, pour dater une note")
+
+
 class GroceryList(BaseModel):
     to_buy: list[Grocery]
     bought: list[Grocery]
@@ -128,7 +165,10 @@ class GroceryList(BaseModel):
 class AddResult(BaseModel):
     added: list[AddedGrocery]
     skipped_staples: list[str] = Field(description="Laissés de côté : toujours en stock")
-    recipe: str = Field("", description="Nom de la fiche de recette enregistrée, s'il y a lieu")
+    recipe: str = Field("", description="Nom de la fiche de recette, s'il y a lieu")
+    recipe_kept: bool = Field(
+        False, description="Vrai si une fiche de ce nom existait déjà : elle n'a pas changé"
+    )
 
 
 class IdsResult(BaseModel):
@@ -214,6 +254,26 @@ def _note_out(note: notes.Note) -> NoteOut:
     )
 
 
+def _ingredients(items: list[RecipeIngredient]) -> list[recipes.Ingredient]:
+    return [recipes.Ingredient(i.quantity, i.name) for i in items]
+
+
+def _recipe_fields(name: str, recipe: NewRecipe, notes: str = "") -> recipes.Fields:
+    return recipes.Fields(
+        name=name,
+        url=recipe.url,
+        servings=recipe.servings,
+        time=recipe.time,
+        ingredients=_ingredients(recipe.ingredients),
+        steps=recipe.steps,
+        notes=notes,
+    )
+
+
+def _recipe_out(recipe: recipes.Recipe) -> RecipeOut:
+    return RecipeOut(**asdict(recipe))
+
+
 def _purchase_out(purchase: purchases.Purchase) -> PurchaseOut:
     return PurchaseOut(
         id=purchase.id,
@@ -291,16 +351,15 @@ def build_mcp(db_path: Path, people: list[str]) -> MCPServer:
         même : seulement si l'utilisateur demande lui-même ce produit (« il n'y a plus de
         farine »), jamais pour une recette.
 
-        `recipe` enregistre la fiche de la recette sous le nom de `tag`, ou remplace celle qui
-        porte déjà ce nom.
+        `recipe` enregistre la fiche de la recette sous le nom de `tag`. Une fiche qui porte déjà
+        ce nom n'est pas modifiée.
         """
         if recipe and not tag.strip():
             raise ToolError("`tag` est obligatoire avec `recipe` : c'est le nom de la recette.")
         with db() as con:
             try:
                 # Vérifié avant d'ajouter quoi que ce soit, pour ne pas laisser un ajout à moitié.
-                if recipe:
-                    recipes.check_url(recipe.url)
+                card = recipes.check(_recipe_fields(tag, recipe)) if recipe else None
                 parsed = [
                     groceries.ParsedItem(
                         groceries.display(i.name),
@@ -316,22 +375,9 @@ def build_mcp(db_path: Path, people: list[str]) -> MCPServer:
             skipped = []
             if not include_staples:
                 parsed, skipped = groceries.split_staples(con, parsed)
-            saved = (
-                recipes.save(
-                    con,
-                    tag,
-                    url=recipe.url,
-                    servings=recipe.servings,
-                    time=recipe.time,
-                    ingredients=[
-                        recipes.Ingredient(i.quantity, i.name) for i in recipe.ingredients
-                    ],
-                    steps=recipe.steps,
-                    added_by=AUTHOR,
-                )
-                if recipe
-                else None
-            )
+            kept = recipes.by_name(con, tag) if card else None
+            if card and not kept:
+                recipes.add(con, card, AUTHOR)
             return AddResult(
                 added=[
                     AddedGrocery(
@@ -340,7 +386,8 @@ def build_mcp(db_path: Path, people: list[str]) -> MCPServer:
                     for a in groceries.add_items(con, parsed, AUTHOR)
                 ],
                 skipped_staples=[item.name for item in skipped],
-                recipe=saved.name if saved else "",
+                recipe=(kept or card).name if card else "",
+                recipe_kept=kept is not None,
             )
 
     @mcp.tool()
@@ -379,6 +426,85 @@ def build_mcp(db_path: Path, people: list[str]) -> MCPServer:
         """Retire tous les articles cochés. Renvoie combien ont été retirés."""
         with db() as con:
             return groceries.clear_checked(con)
+
+    @mcp.tool()
+    def list_recipes() -> RecipeList:
+        """Liste les fiches de recettes, la dernière modifiée d'abord. get_recipe donne le reste."""
+        with db() as con:
+            found = recipes.list_recipes(con)
+        return RecipeList(
+            recipes=[
+                RecipeSummary(
+                    id=r.id, name=r.name, servings=r.servings, time=r.time, added_by=r.added_by
+                )
+                for r in found
+            ],
+            today=tasks.today().isoformat(),
+        )
+
+    @mcp.tool()
+    def get_recipe(id: int) -> RecipeOut:
+        """Lit une fiche de recette : ingrédients, étapes et notes."""
+        with db() as con:
+            recipe = recipes.get(con, id)
+        if recipe is None:
+            raise ToolError(f"Aucune recette {id}.")
+        return _recipe_out(recipe)
+
+    @mcp.tool()
+    def add_recipe(recipe: NamedRecipe) -> RecipeOut:
+        """Crée une fiche de recette, sans rien ajouter à l'épicerie."""
+        with db() as con:
+            try:
+                fields = _recipe_fields(recipe.name, recipe, recipe.notes)
+                return _recipe_out(recipes.add(con, fields, AUTHOR))
+            except ValueError as error:
+                raise ToolError(str(error)) from error
+
+    @mcp.tool()
+    def update_recipe(
+        id: int,
+        name: str | None = None,
+        url: str | None = None,
+        servings: str | None = None,
+        time: str | None = None,
+        ingredients: list[RecipeIngredient] | None = None,
+        steps: list[str] | None = None,
+        notes: str | None = None,
+        append_note: str | None = None,
+    ) -> RecipeOut:
+        """Modifie une fiche de recette. Seuls les champs fournis changent ; `ingredients` et
+        `steps` remplacent toute la liste. `append_note` ajoute une ligne aux notes, `notes` les
+        remplace : donner l'un ou l'autre, pas les deux."""
+        if notes is not None and append_note is not None:
+            raise ToolError("Donner `notes` ou `append_note`, pas les deux.")
+        changes = {
+            "name": name,
+            "url": url,
+            "servings": servings,
+            "time": time,
+            "ingredients": None if ingredients is None else _ingredients(ingredients),
+            "steps": steps,
+            "notes": notes,
+        }
+        with db() as con:
+            recipe = recipes.get(con, id)
+            if recipe is None:
+                raise ToolError(f"Aucune recette {id}.")
+            fields = replace(recipe, **{k: v for k, v in changes.items() if v is not None})
+            if append_note is not None:
+                fields.notes = f"{recipe.notes}\n{append_note}"
+            try:
+                return _recipe_out(recipes.update(con, id, fields))
+            except (LookupError, ValueError) as error:
+                raise ToolError(str(error)) from error
+
+    @mcp.tool()
+    def remove_recipes(ids: list[int]) -> IdsResult:
+        """Supprime des fiches de recettes. Les articles de l'épicerie ne changent pas."""
+        with db() as con:
+            done = [i for i in ids if recipes.delete(con, i)]
+        return IdsResult(done=done, skipped=[i for i in ids if i not in done])
 
     @mcp.tool()
     def list_tasks(

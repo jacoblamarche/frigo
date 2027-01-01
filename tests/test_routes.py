@@ -214,17 +214,33 @@ def test_static_files_are_linked_with_a_content_version(client):
     assert client.get(href).status_code == 200
 
 
-def save_lasagne(settings, url="https://www.ricardocuisine.com/recettes/lasagne"):
+def save_lasagne(settings):
+    fields = recipes.Fields(
+        "Lasagne",
+        url="https://www.ricardocuisine.com/recettes/lasagne",
+        servings="6 portions",
+        ingredients=[recipes.Ingredient("2", "oignons émincés")],
+        steps=["Dorer le bœuf.", "Monter la lasagne."],
+    )
     with closing(connect(settings.data_dir / "frigo.sqlite3")) as con:
-        return recipes.save(
-            con,
-            "Lasagne",
-            url=url,
-            servings="6 portions",
-            ingredients=[recipes.Ingredient("2", "oignons émincés")],
-            steps=["Dorer le bœuf.", "Monter la lasagne."],
-            added_by="Claude",
-        ).id
+        return recipes.add(con, fields, "Claude").id
+
+
+def recipe_named(settings, name):
+    with closing(connect(settings.data_dir / "frigo.sqlite3")) as con:
+        return recipes.by_name(con, name)
+
+
+BREAD = {
+    "nom": "pain de ménage",
+    "portions": "2 pains",
+    "temps": "3 h 30",
+    "quantite": ["500 g", "", "", "350 g"],
+    "ingredient": ["farine à pain", "sel", "", "eau tiède"],
+    "etapes": "Pétrir 10 min.\r\n\r\nCuire 35 min à 425 °F.",
+    "notes": "",
+    "lien": "",
+}
 
 
 def test_recipes_tab_lists_the_cards(client, settings):
@@ -233,6 +249,7 @@ def test_recipes_tab_lists_the_cards(client, settings):
     page = client.get("/recettes").text
     assert f'href="/recettes/{recipe_id}"' in page
     assert "6 portions · ricardocuisine.com" in page
+    assert '<span class="by" title="Ajoutée par Claude">Claude</span>' in page
     assert 'href="/recettes" class="on"' in page
 
 
@@ -257,6 +274,88 @@ def test_the_grocery_filter_and_the_item_sheet_link_to_the_recipe(client, settin
     assert link in client.get("/epicerie?etiquette=Lasagne").text
     assert link not in client.get("/epicerie").text
     assert link in client.get(f"/epicerie/{added.id}").text
+
+
+def test_a_recipe_written_in_the_app_leaves_the_groceries_alone(client, settings):
+    assert 'href="/recettes/nouvelle"' in client.get("/recettes").text
+    form = client.get("/recettes/nouvelle").text
+    assert 'action="/recettes/ajouter"' in form
+    assert form.count('class="ing-row"') == 3
+
+    response = client.post("/recettes/ajouter", data=BREAD, follow_redirects=False)
+    bread = recipe_named(settings, "pain de ménage")
+    assert response.headers["location"] == f"/recettes/{bread.id}"
+    assert [(i.quantity, i.name) for i in bread.ingredients] == [
+        ("500 g", "farine à pain"),
+        ("", "sel"),
+        ("350 g", "eau tiède"),
+    ]
+    assert bread.steps == ["Pétrir 10 min.", "Cuire 35 min à 425 °F."]
+    assert bread.added_by == "Jacob"
+
+    assert 'class="notes-box"' not in client.get(f"/recettes/{bread.id}").text
+    assert 'class="by"' not in client.get("/recettes").text
+    with closing(connect(settings.data_dir / "frigo.sqlite3")) as con:
+        assert groceries.list_items(con) == []
+
+
+def test_adjusting_a_recipe_after_baking(client, settings):
+    client.post("/recettes/ajouter", data=BREAD)
+    url = f"/recettes/{recipe_named(settings, 'pain de ménage').id}"
+    assert f'href="{url}/modifier"' in client.get(url).text
+
+    form = client.get(f"{url}/modifier").text
+    assert f'action="{url}/modifier"' in form
+    assert 'name="quantite" value="500 g"' in form
+    assert form.count('class="ing-row"') == 4
+    assert ">Pétrir 10 min.\nCuire 35 min à 425 °F.</textarea>" in form
+
+    response = client.post(
+        f"{url}/modifier",
+        data={
+            **BREAD,
+            "quantite": ["530 g", "10 g"],
+            "ingredient": ["farine à pain", "sel"],
+            "notes": "31 déc. : pâte trop collante\r\n<b>+30 g</b> de farine",
+        },
+        follow_redirects=False,
+    )
+    assert response.headers["location"] == url
+    page = client.get(url).text
+    assert '<li><span class="q">530 g</span> farine à pain</li>' in page
+    assert "eau tiède" not in page
+    assert "31 déc. : pâte trop collante\n&lt;b&gt;+30 g&lt;/b&gt; de farine</div>" in page
+    assert page.index("notes-box") < page.index("Ingrédients")
+
+
+def test_an_invalid_recipe_keeps_what_was_typed(client, settings):
+    client.post("/recettes/ajouter", data=BREAD)
+    response = client.post("/recettes/ajouter", data={**BREAD, "notes": "Autre essai"})
+    assert response.status_code == 422
+    assert "Une recette s&#39;appelle déjà « Pain de ménage »." in response.text
+    assert 'name="ingredient" value="eau tiède"' in response.text
+    assert ">Autre essai</textarea>" in response.text
+    assert 'action="/recettes/ajouter"' in response.text
+
+    url = f"/recettes/{recipe_named(settings, 'pain de ménage').id}/modifier"
+    response = client.post(url, data={**BREAD, "quantite": ["500 g"], "ingredient": [""]})
+    assert response.status_code == 422
+    assert "Il manque le nom de l&#39;ingrédient pour « 500 g »." in response.text
+    assert 'name="quantite" value="500 g"' in response.text
+    assert f'action="{url}"' in response.text
+    assert len(recipe_named(settings, "pain de ménage").ingredients) == 3
+
+
+def test_a_recipe_deleted_while_editing_keeps_what_was_typed(client, settings):
+    client.post("/recettes/ajouter", data=BREAD)
+    url = f"/recettes/{recipe_named(settings, 'pain de ménage').id}"
+    client.post(f"{url}/supprimer")
+    assert client.get(f"{url}/modifier", follow_redirects=False).headers["location"] == "/recettes"
+    response = client.post(f"{url}/modifier", data=BREAD)
+    assert response.status_code == 409
+    assert "supprimée entre-temps" in response.text
+    assert 'name="ingredient" value="farine à pain"' in response.text
+    assert 'action="/recettes/ajouter"' in response.text
 
 
 def test_deleting_a_recipe_keeps_the_groceries(client, settings):

@@ -3,13 +3,17 @@
 {% block heading %}Recette{% endblock %}
 {% block content %}
 <section class="screen recipe">
-  <p class="hint"><a href="/recettes">← Recettes</a></p>
+  <p class="hint recipe-top"><a href="/recettes">← Recettes</a><a class="edit" href="/recettes/{{ recipe.id }}/modifier">Modifier</a></p>
   <h2>{{ recipe.name }}</h2>
   {% if recipe.servings or recipe.time %}
   <div class="facts">{% if recipe.servings %}<span>{{ recipe.servings }}</span>{% endif %}{% if recipe.time %}<span>{{ recipe.time }}</span>{% endif %}</div>
   {% endif %}
   {% if recipe.url %}
   <a class="source" href="{{ recipe.url }}" target="_blank" rel="noopener noreferrer">Recette originale · {{ recipe.site }} ↗</a>
+  {% endif %}
+
+  {% if recipe.notes %}
+  <div class="notes-box"><b>Notes</b>{{ recipe.notes }}</div>
   {% endif %}
 
   {% if recipe.ingredients %}

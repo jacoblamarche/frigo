@@ -142,6 +142,9 @@ MIGRATIONS = [
         updated_at TEXT NOT NULL
     );
     """,
+    """
+    ALTER TABLE recipes ADD COLUMN notes TEXT NOT NULL DEFAULT '';
+    """,
 ]
 
 

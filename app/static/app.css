@@ -70,9 +70,14 @@ header .sub { color: var(--muted); font-size: 13px; margin-left: 8px; font-weigh
 .banner .go { color: inherit; }
 .recipes .item { align-items: center; color: inherit; text-decoration: none; }
 .recipes .meta { color: var(--muted); font-size: 13px; }
+.recipes .by { flex: none; }
+.recipe-top { display: flex; justify-content: space-between; align-items: baseline; }
+.recipe-top .edit { font-size: 15px; font-weight: 600; }
 .recipe h2 { font-size: 24px; line-height: 1.2; margin: 2px 0 6px; overflow-wrap: anywhere; }
 .recipe .facts { display: flex; gap: 14px; color: var(--muted); font-size: 14px; margin-bottom: 8px; }
 .recipe .source { display: inline-block; color: var(--accent); font-weight: 600; text-decoration: none; margin-bottom: 4px; }
+.recipe .notes-box { margin: 4px 0 8px; padding: 10px 12px; background: var(--accent-soft); border-radius: 12px; font-size: 16px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.recipe .notes-box b { display: block; color: var(--accent); font-size: 13px; }
 .recipe .ing { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .recipe .ing li { padding: 10px 12px; border-top: 1px solid var(--line); font-size: 17px; }
 .recipe .ing li:first-child { border-top: 0; }
@@ -81,6 +86,11 @@ header .sub { color: var(--muted); font-size: 13px; margin-left: 8px; font-weigh
 .recipe .steps li { counter-increment: step; display: grid; grid-template-columns: 30px 1fr; gap: 10px; font-size: 18px; line-height: 1.45; }
 .recipe .steps li::before { content: counter(step); width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 14px; font-weight: 600; margin-top: 1px; }
 .recipe .awake { color: var(--muted); font-size: 12px; text-align: center; margin: 18px 0 4px; }
+.ing-rows { display: grid; gap: 6px; }
+.ing-row { display: grid; grid-template-columns: 32% 1fr; gap: 6px; }
+.ing-row input { width: 100%; min-width: 0; }
+/* 16 px : en dessous, Safari sur iPhone zoome dans le champ. */
+.recipe-form input, .recipe-form textarea { font-size: 16px; line-height: 1.5; }
 .btn.delete { width: 100%; margin-top: 8px; color: var(--danger); }
 .sheet .linked { margin: 0; font-size: 14px; color: var(--muted); }
 .sheet .linked a { color: var(--accent); font-weight: 600; text-decoration: none; }
