@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ recipe.name if recipe else 'Nouvelle recette' }} · frigo{% endblock %}
+{% block heading %}{{ 'Modifier la recette' if recipe else 'Nouvelle recette' }}{% endblock %}
+{% macro row(quantity='', name='') %}
+<div class="ing-row">
+  <input name="quantite" value="{{ quantity }}" placeholder="Quantité" aria-label="Quantité" autocomplete="off" autocapitalize="none" enterkeyhint="next">
+  <input name="ingredient" value="{{ name }}" placeholder="Ingrédient" aria-label="Ingrédient" autocomplete="off" autocapitalize="none" enterkeyhint="next">
+</div>
+{% endmacro %}
+{% block content %}
+<section class="screen">
+  <p class="hint">{% if recipe %}<a href="/recettes/{{ recipe.id }}">← {{ recipe.name }}</a>{% else %}<a href="/recettes">← Recettes</a>{% endif %}</p>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form class="sheet recipe-form rise" method="post" action="{{ '/recettes/%d/modifier' % recipe.id if recipe else '/recettes/ajouter' }}">
+    <label>Nom <input name="nom" value="{{ draft.name }}" required autocomplete="off" {{ 'autofocus' if not recipe }}></label>
+    <div class="two">
+      <label>Portions <input name="portions" value="{{ draft.servings }}" placeholder="Ex. 2 pains" autocomplete="off"></label>
+      <label>Temps <input name="temps" value="{{ draft.time }}" placeholder="Ex. 3 h 30" autocomplete="off"></label>
+    </div>
+    <fieldset>
+      <legend>Ingrédients</legend>
+      <div class="ing-rows" data-rows>
+        {% for i in draft.ingredients %}{{ row(i.quantity, i.name) }}{% endfor %}
+        {% for _ in range(1 if draft.ingredients else 3) %}{{ row() }}{% endfor %}
+      </div>
+    </fieldset>
+    <p class="hint">Videz une ligne pour la retirer.</p>
+    <label>Étapes, une par ligne <textarea name="etapes" rows="9">{{ draft.steps|join('\n') }}</textarea></label>
+    <label>Notes <textarea name="notes" rows="4" placeholder="Ce qu'il faut changer la prochaine fois">{{ draft.notes }}</textarea></label>
+    <label>Lien <input name="lien" value="{{ draft.url }}" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="none"></label>
+    <button class="btn">Enregistrer</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,7 +1,7 @@
 # frigo
 
-La porte du frigo, version web : la liste d'épicerie, les tâches de la maison, les gros
-achats à planifier et des notes, pour deux personnes. Claude peut y ajouter des choses par un
+La porte du frigo, version web : la liste d'épicerie, les recettes, les tâches de la maison, les
+gros achats à planifier et des notes, pour deux personnes. Claude peut y ajouter des choses par un
 serveur MCP intégré.
 
 ## Épicerie
@@ -23,6 +23,19 @@ serveur MCP intégré.
 - « Toujours en stock » : les produits qu'on a toujours (achetés en vrac, par exemple). Claude
   ne les ajoute jamais, même pour une recette, sauf si on lui dit qu'il en manque. On peut
   toujours les ajouter soi-même.
+
+## Recettes
+
+- Les recettes qu'on veut garder : nom, portions, temps, ingrédients avec leur quantité, étapes,
+  lien d'origine et notes. On les écrit dans l'app ou on les envoie à Claude, sans que rien ne
+  s'ajoute à l'épicerie.
+- « Modifier » corrige une recette après l'avoir faite : une quantité, une étape, une note pour
+  la prochaine fois. Les notes s'affichent en haut de la fiche.
+- Quand Claude ajoute les ingrédients d'une recette à l'épicerie, il en garde aussi la fiche. Si
+  une recette porte déjà ce nom, elle reste telle quelle, avec ses ajustements.
+- Une recette est liée par son nom à l'étiquette de l'épicerie : on l'ouvre depuis la liste
+  filtrée ou depuis la fiche d'un article.
+- L'écran reste allumé pendant qu'une recette est ouverte.
 
 ## Tâches
 
@@ -75,9 +88,14 @@ directement.
 | Outil | Rôle |
 |---|---|
 | `list_groceries` | ce qu'il reste à acheter (et les achetés sur demande), filtrable par étiquette, plus les produits toujours en stock et les rayons |
-| `add_groceries` | ajoute des articles, avec une étiquette commune (ex. la recette) et un rayon par article ; même fusion que l'interface. Laisse de côté les produits toujours en stock, sauf `include_staples` |
+| `add_groceries` | ajoute des articles, avec une étiquette commune (ex. la recette) et un rayon par article ; même fusion que l'interface. Laisse de côté les produits toujours en stock, sauf `include_staples`. Peut garder la fiche de la recette, sans toucher à celle qui existe déjà |
 | `update_grocery` | change le nom, la quantité, les étiquettes ou le rayon d'un article |
 | `mark_bought`, `remove_groceries`, `clear_bought` | cocher, retirer, vider les achetés |
+| `list_recipes` | les recettes, la dernière modifiée d'abord, plus la date du jour |
+| `get_recipe` | une recette au complet : ingrédients, étapes et notes |
+| `add_recipe` | crée une recette, sans rien ajouter à l'épicerie |
+| `update_recipe` | change n'importe quel champ d'une recette ; `append_note` ajoute une ligne à ses notes |
+| `remove_recipes` | supprime des recettes |
 | `list_tasks` | les tâches à faire et en cours (les faites sur demande), filtrables par colonne et par personne, plus la date du jour et les prénoms possibles |
 | `add_tasks` | ajoute des tâches ; si l'une est invalide, aucune n'est ajoutée |
 | `update_task` | change n'importe quel champ d'une tâche, dont sa colonne |
@@ -91,9 +109,10 @@ directement.
 | `update_note` | ajoute des lignes à la fin d'une note (`append`) ou remplace tout son texte (`text`) |
 | `remove_notes` | supprime des notes |
 
-Les articles, les tâches, les gros achats et les notes ajoutés par le MCP portent une pastille
-« Claude ». Les consignes données à Claude (une recette = un appel, réutiliser le nom d'un
-article équivalent, compléter une note plutôt que la réécrire) sont dans `app/mcp_server.py`.
+Les articles, les recettes, les tâches, les gros achats et les notes ajoutés par le MCP portent
+une pastille « Claude ». Les consignes données à Claude (une recette = un appel, réutiliser le
+nom d'un article équivalent, compléter une note plutôt que la réécrire) sont dans
+`app/mcp_server.py`.
 
 ```bash
 claude mcp add --transport http frigo http://<hôte>:8000/mcp --header "Authorization: Bearer $FRIGO_MCP_TOKEN"

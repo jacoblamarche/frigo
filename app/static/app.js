@@ -50,6 +50,24 @@ document.addEventListener('click', (event) => {
   document.getElementById(toggle.dataset.toggle).classList.toggle('open');
 });
 
+// Les ingrédients d'une recette : il reste toujours une ligne vide à la fin.
+document.addEventListener('input', (event) => {
+  const last = event.target.closest('[data-rows] > :last-child');
+  if (!last) return;
+  const blank = last.cloneNode(true);
+  blank.querySelectorAll('input').forEach((input) => { input.value = ''; });
+  last.after(blank);
+});
+
+// Entrée enverrait le formulaire au milieu de la saisie.
+document.addEventListener('keydown', (event) => {
+  const rows = event.target.closest?.('[data-rows]');
+  if (!rows || event.key !== 'Enter' || event.isComposing) return;
+  event.preventDefault();
+  const inputs = [...rows.querySelectorAll('input')];
+  inputs[inputs.indexOf(event.target) + 1]?.focus();
+});
+
 // Au téléphone, les colonnes des tâches défilent de côté et les onglets suivent.
 function scrollToColumn(tab, behavior) {
   const columns = liste.querySelectorAll('.column');

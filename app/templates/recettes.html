@@ -3,7 +3,7 @@
 {% block heading %}Recettes{% if recipes %} <span class="sub">{{ recipes|length }}</span>{% endif %}{% endblock %}
 {% block content %}
 <section class="screen">
-  <p class="intro">Les recettes que {{ mcp_author }} a importées, avec leurs étapes résumées.</p>
+  <a class="btn add-card first" href="/recettes/nouvelle">+ Nouvelle recette</a>
   {% if recipes %}
   <div class="list recipes">
     {% for r in recipes %}
@@ -13,12 +13,13 @@
         {% set meta = [r.servings, r.time, r.site]|select|list %}
         {% if meta %}<div class="meta">{{ meta|join(' · ') }}</div>{% endif %}
       </div>
+      {% if r.added_by == mcp_author %}<span class="by" title="Ajoutée par {{ mcp_author }}">{{ mcp_author }}</span>{% endif %}
       <span class="go" aria-hidden="true">›</span>
     </a>
     {% endfor %}
   </div>
   {% else %}
-  <p class="empty">Aucune recette pour l'instant. Envoyez une recette à {{ mcp_author }} : ses ingrédients iront à l'épicerie et sa fiche, ici.</p>
+  <p class="empty">Aucune recette pour l'instant. Écrivez-en une ici, ou envoyez-la à {{ mcp_author }}.</p>
   {% endif %}
 </section>
 {% endblock %}

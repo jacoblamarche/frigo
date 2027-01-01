@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager, closing
 from dataclasses import replace
 from functools import cache
+from itertools import zip_longest
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -268,6 +269,80 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if recipe is None:
             return RedirectResponse("/recettes", status_code=303)
         return render(request, "recette.html", {"section": "recettes", "recipe": recipe})
+
+    def recipe_form_page(
+        request: Request,
+        draft: recipes.Fields,
+        recipe: recipes.Recipe | None = None,
+        error: str = "",
+        status_code: int = 422,
+    ) -> Response:
+        return render(
+            request,
+            "recette_modifier.html",
+            {"section": "recettes", "recipe": recipe, "draft": draft, "error": error},
+            status_code=status_code if error else 200,
+        )
+
+    def recipe_form(
+        nom: str = Form(""),
+        portions: str = Form(""),
+        temps: str = Form(""),
+        quantite: list[str] = Form([]),
+        ingredient: list[str] = Form([]),
+        etapes: str = Form(""),
+        notes: str = Form(""),
+        lien: str = Form(""),
+    ) -> recipes.Fields:
+        rows = zip_longest(quantite, ingredient, fillvalue="")
+        return recipes.Fields(
+            name=nom,
+            url=lien,
+            servings=portions,
+            time=temps,
+            ingredients=[recipes.Ingredient(q, n) for q, n in rows if q.strip() or n.strip()],
+            steps=etapes.splitlines(),
+            notes=notes,
+        )
+
+    @app.get("/recettes/nouvelle")
+    def new_recipe_page(request: Request):
+        return recipe_form_page(request, recipes.Fields(name=""))
+
+    @app.post("/recettes/ajouter")
+    def add_recipe(
+        request: Request, draft: recipes.Fields = Depends(recipe_form), con=Depends(get_db)
+    ):
+        try:
+            recipe = recipes.add(con, draft, request.state.person)
+        except ValueError as error:
+            return recipe_form_page(request, draft, error=str(error))
+        return RedirectResponse(f"/recettes/{recipe.id}", status_code=303)
+
+    @app.get("/recettes/{recipe_id:int}/modifier")
+    def edit_recipe_page(request: Request, recipe_id: int, con=Depends(get_db)):
+        recipe = recipes.get(con, recipe_id)
+        if recipe is None:
+            return RedirectResponse("/recettes", status_code=303)
+        return recipe_form_page(request, recipe, recipe)
+
+    @app.post("/recettes/{recipe_id:int}/modifier")
+    def edit_recipe(
+        request: Request,
+        recipe_id: int,
+        draft: recipes.Fields = Depends(recipe_form),
+        con=Depends(get_db),
+    ):
+        recipe = recipes.get(con, recipe_id)
+        try:
+            recipes.update(con, recipe_id, draft)
+        except LookupError:
+            # Supprimée par l'autre personne pendant qu'on écrivait : on garde ce qui est tapé.
+            message = "Cette recette a été supprimée entre-temps. « Enregistrer » la recrée."
+            return recipe_form_page(request, draft, None, message, status_code=409)
+        except ValueError as error:
+            return recipe_form_page(request, draft, recipe, str(error))
+        return RedirectResponse(f"/recettes/{recipe_id}", status_code=303)
 
     @app.post("/recettes/{recipe_id:int}/supprimer")
     def recipe_delete(recipe_id: int, con=Depends(get_db)):

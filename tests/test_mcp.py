@@ -60,6 +60,11 @@ def test_tools_are_listed(mcp):
         "mark_bought",
         "remove_groceries",
         "clear_bought",
+        "list_recipes",
+        "get_recipe",
+        "add_recipe",
+        "update_recipe",
+        "remove_recipes",
         "list_tasks",
         "add_tasks",
         "update_task",
@@ -200,7 +205,7 @@ def test_a_recipe_card_is_kept_with_every_ingredient(mcp, tmp_path):
             "steps": ["Pétrir.", "Cuire 40 min."],
         },
     )
-    assert result["recipe"] == "Pain aux oignons"
+    assert (result["recipe"], result["recipe_kept"]) == ("Pain aux oignons", False)
     assert result["skipped_staples"] == ["Farine"]
 
     with closing(connect(tmp_path / "frigo.sqlite3")) as con:
@@ -222,6 +227,13 @@ def test_a_recipe_card_is_kept_with_every_ingredient(mcp, tmp_path):
             {"tag": "Pain", "recipe": {"url": "javascript:x", "ingredients": [], "steps": []}},
             "Lien invalide",
         ),
+        (
+            {
+                "tag": "Pain",
+                "recipe": {"ingredients": [{"name": "", "quantity": "2"}], "steps": []},
+            },
+            "Il manque le nom",
+        ),
     ],
 )
 def test_a_bad_recipe_adds_nothing(mcp, arguments, message):
@@ -240,6 +252,109 @@ def tool_error(client, tool, **arguments):
     result = rpc(client, "tools/call", {"name": tool, "arguments": arguments}).json()["result"]
     assert result["isError"]
     return json.dumps(result, ensure_ascii=False)
+
+
+def test_importing_again_keeps_the_adjusted_card(mcp):
+    card = call(
+        mcp,
+        "add_recipe",
+        recipe={
+            "name": "pain",
+            "ingredients": [{"name": "farine", "quantity": "530 g"}],
+            "steps": [],
+            "notes": "Moins collant.",
+        },
+    )
+    result = call(
+        mcp,
+        "add_groceries",
+        items=[{"name": "farine", "quantity": "500 g"}],
+        tag="Pain",
+        recipe={"ingredients": [{"name": "farine", "quantity": "500 g"}], "steps": ["Cuire."]},
+    )
+    assert [a["name"] for a in result["added"]] == ["Farine"]
+    assert (result["recipe"], result["recipe_kept"]) == ("Pain", True)
+    assert call(mcp, "get_recipe", id=card["id"]) == card
+
+
+def test_claude_keeps_a_recipe_without_buying_anything(mcp):
+    assert call(mcp, "list_recipes") == {"recipes": [], "today": tasks.today().isoformat()}
+    added = call(
+        mcp,
+        "add_recipe",
+        recipe={
+            "name": "pain de ménage",
+            "servings": "2 pains",
+            "ingredients": [{"name": "farine à pain", "quantity": "500 g"}],
+            "steps": ["Pétrir.", "Cuire."],
+        },
+    )
+    assert (added["name"], added["added_by"], added["notes"]) == ("Pain de ménage", "Claude", "")
+    assert call(mcp, "list_groceries")["to_buy"] == []
+    assert call(mcp, "list_recipes")["recipes"] == [
+        {
+            "id": added["id"],
+            "name": "Pain de ménage",
+            "servings": "2 pains",
+            "time": "",
+            "added_by": "Claude",
+        }
+    ]
+    taken = {"name": "PAIN DE MÉNAGE", "ingredients": [], "steps": []}
+    assert "s'appelle déjà" in tool_error(mcp, "add_recipe", recipe=taken)
+
+
+def test_update_recipe_changes_only_what_is_given(mcp):
+    recipe = call(
+        mcp,
+        "add_recipe",
+        recipe={
+            "name": "Pain",
+            "time": "3 h",
+            "ingredients": [
+                {"name": "farine", "quantity": "500 g"},
+                {"name": "sel", "quantity": "10 g"},
+            ],
+            "steps": ["Pétrir."],
+        },
+    )
+    adjusted = call(
+        mcp,
+        "update_recipe",
+        id=recipe["id"],
+        ingredients=[
+            {"name": "farine", "quantity": "530 g"},
+            {"name": "sel", "quantity": "10 g"},
+        ],
+        append_note="31 déc. : pâte trop collante, farine 500 → 530 g",
+    )
+    assert [i["quantity"] for i in adjusted["ingredients"]] == ["530 g", "10 g"]
+    assert (adjusted["time"], adjusted["steps"]) == ("3 h", ["Pétrir."])
+    assert adjusted["notes"] == "31 déc. : pâte trop collante, farine 500 → 530 g"
+
+    again = call(mcp, "update_recipe", id=recipe["id"], append_note="2 janv. : parfait")
+    assert again["notes"].splitlines()[1:] == ["2 janv. : parfait"]
+    cleared = call(mcp, "update_recipe", id=recipe["id"], notes="", time="")
+    assert (cleared["notes"], cleared["time"]) == ("", "")
+    assert cleared["ingredients"] == adjusted["ingredients"]
+
+
+def test_recipe_errors_come_back_as_tool_errors(mcp):
+    recipe = call(mcp, "add_recipe", recipe={"name": "Pain", "ingredients": [], "steps": []})
+    assert "pas les deux" in tool_error(
+        mcp, "update_recipe", id=recipe["id"], notes="a", append_note="b"
+    )
+    assert "doit avoir un nom" in tool_error(mcp, "update_recipe", id=recipe["id"], name=" ")
+    assert "Aucune recette 99" in tool_error(mcp, "update_recipe", id=99, time="3 h")
+    assert "Aucune recette 99" in tool_error(mcp, "get_recipe", id=99)
+    assert call(mcp, "get_recipe", id=recipe["id"]) == recipe
+
+
+def test_remove_recipes(mcp):
+    recipe = call(mcp, "add_recipe", recipe={"name": "Pain", "ingredients": [], "steps": []})
+    removed = call(mcp, "remove_recipes", ids=[recipe["id"], 99])
+    assert removed == {"done": [recipe["id"]], "skipped": [99]}
+    assert call(mcp, "list_recipes")["recipes"] == []
 
 
 def test_claude_adds_tasks_to_nobody_by_default(mcp):
