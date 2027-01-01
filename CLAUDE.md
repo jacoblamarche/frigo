@@ -31,8 +31,9 @@ FRIGO_DEV_USER=Alex uvicorn app.main:create_app --factory --host 127.0.0.1 --rel
 - `app/templates/` : une page par écran. Les fragments `_*.html` sont rechargés par le
   rafraîchissement automatique (`/<onglet>/liste`). Les fiches d'édition sont des pages.
 - `app/static/app.js` : les formulaires `data-async`, `data-confirm` et `data-toggle`, les lignes
-  d'ingrédients `data-rows`, le rafraîchissement toutes les 5 secondes par ETag, et le défilement
-  et le glissement du tableau des tâches.
+  d'ingrédients `data-rows`, les coches d'une recette `data-ticks` (dans `localStorage`, jamais
+  sur le serveur), le rafraîchissement toutes les 5 secondes par ETag, et le défilement et le
+  glissement du tableau des tâches.
 - `tests/` : un fichier par module (`test_<module>.py`), plus `test_routes.py` et
   `test_mcp.py`.
 
