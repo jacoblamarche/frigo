@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ recipe.name }} · frigo{% endblock %}
 {% block heading %}Recette{% endblock %}
+{% macro untick() %}<button class="btn ghost untick" type="button" data-untick hidden>Tout décocher</button>{% endmacro %}
 {% block content %}
-<section class="screen recipe">
+<section class="screen recipe" data-ticks="{{ recipe.id }}">
   <p class="hint recipe-top"><a href="/recettes">← Recettes</a><a class="edit" href="/recettes/{{ recipe.id }}/modifier">Modifier</a></p>
   <h2>{{ recipe.name }}</h2>
   {% if recipe.servings or recipe.time %}
@@ -17,18 +18,20 @@
   {% endif %}
 
   {% if recipe.ingredients %}
-  <div class="section-title"><span>Ingrédients · {{ recipe.ingredients|length }}</span></div>
+  <div class="section-title"><span>Ingrédients · {{ recipe.ingredients|length }}</span>{{ untick() }}</div>
   <ul class="ing">
     {% for i in recipe.ingredients %}
-    <li>{% if i.quantity %}<span class="q">{{ i.quantity }}</span> {% endif %}{{ i.name }}</li>
+    <li><label><input type="checkbox" autocomplete="off"><span class="box"></span><span class="text">{% if i.quantity %}<span class="q">{{ i.quantity }}</span> {% endif %}{{ i.name }}</span></label></li>
     {% endfor %}
   </ul>
   {% endif %}
 
   {% if recipe.steps %}
-  <div class="section-title"><span>Étapes · {{ recipe.steps|length }}</span></div>
+  <div class="section-title"><span>Étapes · {{ recipe.steps|length }}</span>{% if not recipe.ingredients %}{{ untick() }}{% endif %}</div>
   <ol class="steps">
-    {% for step in recipe.steps %}<li>{{ step }}</li>{% endfor %}
+    {% for step in recipe.steps %}
+    <li><label><input type="checkbox" autocomplete="off"><span class="n"></span><span class="text">{{ step }}</span></label></li>
+    {% endfor %}
   </ol>
   {% endif %}
 

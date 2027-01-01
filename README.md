@@ -35,7 +35,9 @@ serveur MCP intégré.
   une recette porte déjà ce nom, elle reste telle quelle, avec ses ajustements.
 - Une recette est liée par son nom à l'étiquette de l'épicerie : on l'ouvre depuis la liste
   filtrée ou depuis la fiche d'un article.
-- L'écran reste allumé pendant qu'une recette est ouverte.
+- L'écran reste allumé pendant qu'une recette est ouverte. On coche les ingrédients et les étapes
+  au fur et à mesure. Les coches restent sur l'appareil, jusqu'à « Tout décocher » ou 4 jours
+  après la dernière.
 
 ## Tâches
 

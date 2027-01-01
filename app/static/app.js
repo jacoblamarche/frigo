@@ -167,3 +167,51 @@ if (awake && 'wakeLock' in navigator) {
   lock();
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && lock());
 }
+
+// Les coches d'une recette restent sur l'appareil : chacun suit la sienne.
+const recipe = document.querySelector('[data-ticks]');
+if (recipe) {
+  const key = `recette-${recipe.dataset.ticks}`;
+  // Une pâte peut lever 72 h au frigo.
+  const KEPT_MS = 4 * 24 * 60 * 60 * 1000;
+  const boxes = [...recipe.querySelectorAll('input[type=checkbox]')];
+  const untick = recipe.querySelector('[data-untick]');
+
+  // Par le texte, pour qu'une fiche corrigée en route garde ses autres coches. Le rang distingue
+  // deux lignes identiques.
+  const seen = new Map();
+  const names = boxes.map((box) => {
+    const text = `${box.closest('.steps') ? 'étape' : 'ingrédient'} ${box.closest('label').textContent.trim()}`;
+    seen.set(text, (seen.get(text) ?? 0) + 1);
+    return `${text} #${seen.get(text)}`;
+  });
+
+  // Safari refuse localStorage quand les cookies sont bloqués : on coche alors sans rien garder.
+  const load = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      return saved && Date.now() - saved.at < KEPT_MS ? saved.ticked : [];
+    } catch {
+      return [];
+    }
+  };
+  const save = () => {
+    const ticked = names.filter((_, i) => boxes[i].checked);
+    if (untick) untick.hidden = !ticked.length;
+    try {
+      if (ticked.length) localStorage.setItem(key, JSON.stringify({ at: Date.now(), ticked }));
+      else localStorage.removeItem(key);
+    } catch {
+      // Voir load().
+    }
+  };
+
+  const ticked = new Set(load());
+  boxes.forEach((box, i) => { box.checked = ticked.has(names[i]); });
+  if (untick) untick.hidden = !boxes.some((box) => box.checked);
+  recipe.addEventListener('change', save);
+  untick?.addEventListener('click', () => {
+    boxes.forEach((box) => { box.checked = false; });
+    save();
+  });
+}

@@ -255,8 +255,8 @@ def test_recipes_tab_lists_the_cards(client, settings):
 
 def test_the_recipe_card_shows_ingredients_steps_and_source(client, settings):
     page = client.get(f"/recettes/{save_lasagne(settings)}").text
-    assert '<li><span class="q">2</span> oignons émincés</li>' in page
-    assert "<li>Monter la lasagne.</li>" in page
+    assert '<span class="text"><span class="q">2</span> oignons émincés</span>' in page
+    assert '<span class="text">Monter la lasagne.</span>' in page
     assert 'href="https://www.ricardocuisine.com/recettes/lasagne" target="_blank"' in page
     assert "Recette originale · ricardocuisine.com" in page
 
@@ -274,6 +274,21 @@ def test_the_grocery_filter_and_the_item_sheet_link_to_the_recipe(client, settin
     assert link in client.get("/epicerie?etiquette=Lasagne").text
     assert link not in client.get("/epicerie").text
     assert link in client.get(f"/epicerie/{added.id}").text
+
+
+def test_every_ingredient_and_step_can_be_ticked(client, settings):
+    recipe_id = save_lasagne(settings)
+    page = client.get(f"/recettes/{recipe_id}").text
+    assert f'data-ticks="{recipe_id}"' in page
+    assert page.count('<input type="checkbox"') == 3
+    assert page.count("data-untick hidden") == 1
+
+
+def test_a_recipe_without_ingredients_can_still_be_unticked(client, settings):
+    client.post("/recettes/ajouter", data={"nom": "Levain", "etapes": "Nourrir."})
+    page = client.get(f"/recettes/{recipe_named(settings, 'levain').id}").text
+    assert page.count('<input type="checkbox"') == 1
+    assert page.count("data-untick hidden") == 1
 
 
 def test_a_recipe_written_in_the_app_leaves_the_groceries_alone(client, settings):
@@ -322,7 +337,7 @@ def test_adjusting_a_recipe_after_baking(client, settings):
     )
     assert response.headers["location"] == url
     page = client.get(url).text
-    assert '<li><span class="q">530 g</span> farine à pain</li>' in page
+    assert '<span class="text"><span class="q">530 g</span> farine à pain</span>' in page
     assert "eau tiède" not in page
     assert "31 déc. : pâte trop collante\n&lt;b&gt;+30 g&lt;/b&gt; de farine</div>" in page
     assert page.index("notes-box") < page.index("Ingrédients")

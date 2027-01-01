@@ -40,8 +40,8 @@ header .sub { color: var(--muted); font-size: 13px; margin-left: 8px; font-weigh
 .item:first-child { border-top: 0; }
 .item form { margin: 0; }
 .box { flex: none; width: 22px; height: 22px; margin-top: 1px; padding: 0; border: 2px solid #c9c4bb; border-radius: 6px; background: #fff; cursor: pointer; display: grid; place-items: center; }
-.done .box { background: var(--accent); border-color: var(--accent); }
-.done .box::after { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.done .box, input:checked + .box { background: var(--accent); border-color: var(--accent); }
+.done .box::after, input:checked + .box::after { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
 .item .what { flex: 1; min-width: 0; color: inherit; text-decoration: none; }
 .item .name { font-weight: 600; overflow-wrap: anywhere; }
 .item .qty { color: var(--muted); font-weight: 400; }
@@ -79,12 +79,24 @@ header .sub { color: var(--muted); font-size: 13px; margin-left: 8px; font-weigh
 .recipe .notes-box { margin: 4px 0 8px; padding: 10px 12px; background: var(--accent-soft); border-radius: 12px; font-size: 16px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
 .recipe .notes-box b { display: block; color: var(--accent); font-size: 13px; }
 .recipe .ing { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-.recipe .ing li { padding: 10px 12px; border-top: 1px solid var(--line); font-size: 17px; }
+.recipe .ing li { border-top: 1px solid var(--line); font-size: 17px; }
+.recipe .ing label { display: flex; gap: 12px; padding: 10px 12px; }
 .recipe .ing li:first-child { border-top: 0; }
 .recipe .ing .q { color: var(--muted); }
 .recipe .steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 14px; }
-.recipe .steps li { counter-increment: step; display: grid; grid-template-columns: 30px 1fr; gap: 10px; font-size: 18px; line-height: 1.45; }
-.recipe .steps li::before { content: counter(step); width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 14px; font-weight: 600; margin-top: 1px; }
+.recipe .steps li { counter-increment: step; font-size: 18px; line-height: 1.45; }
+.recipe .steps label { display: grid; grid-template-columns: 30px 1fr; gap: 10px; }
+.recipe .steps .n { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 14px; font-weight: 600; margin-top: 1px; }
+.recipe .steps .n::before { content: counter(step); }
+.recipe .steps input:checked + .n { background: var(--accent-soft); color: var(--accent); }
+.recipe .steps input:checked + .n::before { content: "✓"; }
+.recipe label { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.recipe label input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.recipe label .text { min-width: 0; overflow-wrap: anywhere; }
+.recipe input:checked ~ .text { color: var(--muted); }
+.recipe input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* La marge négative agrandit la zone à toucher sans déplacer les lignes quand il apparaît. */
+.btn.untick { padding: 10px 0; margin: -10px 0; }
 .recipe .awake { color: var(--muted); font-size: 12px; text-align: center; margin: 18px 0 4px; }
 .ing-rows { display: grid; gap: 6px; }
 .ing-row { display: grid; grid-template-columns: 32% 1fr; gap: 6px; }
